@@ -1,0 +1,6 @@
+{
+  "name": "CSC145 Programming Languages — Digital Textbook & Exam Prep",
+  "description": "Comprehensive standalone digital textbook covering Sebesta Chapters 1–3, interactive formal semantics and syntax simulations, side-by-side comparisons, exact past CSC145 exams with answer keys, and practice drills.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
