@@ -1150,3 +1150,103 @@ export function runConcreteWpCheck(
     return { finalVars: vars, postHolds: null, error: e instanceof Error ? e.message : 'Eval error' };
   }
 }
+
+/**
+ * Evaluates a binary arithmetic parse tree when all leaves are numeric literals.
+ */
+export function evaluateNumericAst(node: DerivationTreeNode): number | null {
+  if (node.children.length === 0) {
+    return /^\d+(\.\d+)?$/.test(node.label) ? Number(node.label) : null;
+  }
+  if (node.children.length === 1) {
+    return evaluateNumericAst(node.children[0]);
+  }
+  if (node.children.length === 3 && node.children[0].label === '(' && node.children[2].label === ')') {
+    return evaluateNumericAst(node.children[1]);
+  }
+  if (node.children.length === 3) {
+    const l = evaluateNumericAst(node.children[0]);
+    const r = evaluateNumericAst(node.children[2]);
+    if (l === null || r === null) return null;
+    const op = node.children[1].label;
+    if (op === '+') return l + r;
+    if (op === '-') return l - r;
+    if (op === '*') return l * r;
+    if (op === '/') return r === 0 ? null : Number((l / r).toFixed(4));
+    if (op === '**') return Math.pow(l, r);
+  }
+  return null;
+}
+
+/**
+ * Verifies if a user's written precondition expression (e.g. `x > 4` or `2*x + 1 > 9`)
+ * is logically equivalent to the expected precondition across sample domain values.
+ */
+export function verifyWpAnswer(
+  userAnswer: string,
+  expectedCanonical: string
+): { valid: boolean; reason: string } {
+  const cleanUser = userAnswer.trim().replace(/^\{|\}$/g, '').trim();
+  const cleanExp = expectedCanonical.trim().replace(/^\{|\}$/g, '').trim();
+  if (!cleanUser) {
+    return { valid: false, reason: 'Enter your weakest precondition inequality first (e.g. x > 4).' };
+  }
+
+  const varsUser = Array.from(new Set(cleanUser.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? []));
+  const varsExp = Array.from(new Set(cleanExp.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? []));
+  if (varsExp.length !== 1 || varsUser.length !== 1 || varsUser[0] !== varsExp[0]) {
+    return {
+      valid: false,
+      reason: `Expected an inequality in variable "${varsExp[0] ?? 'x'}" (e.g., ${cleanExp}).`
+    };
+  }
+
+  const varName = varsExp[0];
+  const parseClause = (expr: string) => {
+    const m = expr.match(/^(.+?)\s*(<=|>=|==|!=|<>|<|>|=)\s*(.+)$/);
+    if (!m) return null;
+    return { left: m[1], op: m[2], right: m[3] };
+  };
+
+  const cU = parseClause(cleanUser);
+  const cE = parseClause(cleanExp);
+  if (!cU || !cE) {
+    return { valid: false, reason: 'Use a comparison operator (<, <=, >, >=, ==).' };
+  }
+
+  const evalSide = (s: string, val: number) => {
+    const replaced = s.replace(new RegExp(`\\b${varName}\\b`, 'g'), `(${val})`);
+    if (!/^[0-9+\-*/().\s]+$/.test(replaced)) throw new Error('Invalid characters');
+    return Function(`"use strict"; return (${replaced});`)() as number;
+  };
+
+  const evalCond = (c: { left: string; op: string; right: string }, val: number) => {
+    const l = evalSide(c.left, val);
+    const r = evalSide(c.right, val);
+    if (c.op === '<') return l < r;
+    if (c.op === '>') return l > r;
+    if (c.op === '<=') return l <= r;
+    if (c.op === '>=') return l >= r;
+    if (c.op === '==' || c.op === '=') return Math.abs(l - r) < 1e-9;
+    return Math.abs(l - r) >= 1e-9;
+  };
+
+  try {
+    // Test integer & half-step boundary values from -25 to 25
+    for (let t = -50; t <= 50; t++) {
+      const val = t * 0.5;
+      const uHolds = evalCond(cU, val);
+      const eHolds = evalCond(cE, val);
+      if (uHolds !== eHolds) {
+        return {
+          valid: false,
+          reason: `Counterexample at ${varName} = ${val}: your answer gives ${uHolds}, but postcondition requires ${eHolds}.`
+        };
+      }
+    }
+    return { valid: true, reason: `Correct! Your precondition "${cleanUser}" matches the exact weakest precondition boundary.` };
+  } catch {
+    return { valid: false, reason: 'Could not evaluate your expression—check arithmetic syntax.' };
+  }
+}
+

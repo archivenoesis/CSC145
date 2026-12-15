@@ -9,15 +9,17 @@ import {
   EyeOff,
   FlaskConical,
   GitBranch,
+  HelpCircle,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
   SkipBack,
   SkipForward,
-  Sparkles,
   Terminal,
+  Trophy,
   XCircle
 } from 'lucide-react';
 import { ESSAY_DIAGRAM_PROMPTS } from '../data/practiceBank';
@@ -26,12 +28,14 @@ import {
   buildExperimentExprTrees,
   compileAndRunL1,
   computeSymbolicWp,
+  evaluateNumericAst,
   expandEbnfToBnf,
   generateSampleSentences,
   layoutSvgTree,
   parseBnfText,
   runConcreteWpCheck,
   testCfgMembership,
+  verifyWpAnswer,
   type DerivationTreeNode
 } from '../utils/labEngines';
 
@@ -61,49 +65,224 @@ interface LabMeta {
 const LAB_MODULES: LabMeta[] = [
   {
     id: 'lab-grammar-sandbox',
-    shortTitle: '1. CFG Playground',
-    title: 'Interactive BNF / CFG Sandbox & Parse Tree Visualizer',
-    subtitle: 'Write or edit BNF grammars, generate sample sentences, and trace Earley derivations on any test string.',
+    shortTitle: '1. CFG Problem Solver',
+    title: 'CFG Grammar Problem Solver & Parse Tree Sandbox',
+    subtitle: 'Write BNF grammars from scratch to solve formal language problems, run automated accept/reject test suites, or freely experiment.',
     icon: <Terminal className="w-3.5 h-3.5" />
   },
   {
     id: 'lab-bnf-ebnf',
-    shortTitle: '2. BNF ↔ EBNF',
-    title: 'BNF vs. EBNF Live Equivalence & Fuzzer Workbench',
-    subtitle: 'Edit BNF and EBNF grammars side-by-side, inspect desugared rules, and fuzz for counterexamples.',
+    shortTitle: '2. BNF ↔ EBNF Solver',
+    title: 'BNF ↔ EBNF Translation & Counterexample Lab',
+    subtitle: 'Translate BNF into EBNF (or repair broken EBNF rules), verify language equivalence automatically, and fuzz for mismatches.',
     icon: <Sparkles className="w-3.5 h-3.5" />
   },
   {
     id: 'lab-parse-tree',
-    shortTitle: '3. Parse Trees',
-    title: 'Expression Precedence, Associativity & Ambiguity Explorer',
-    subtitle: 'Type any arithmetic expression, toggle stratification & associativity rules, and inspect live SVG parse trees.',
+    shortTitle: '3. Precedence & Trees',
+    title: 'Precedence, Associativity & Ambiguity Solver',
+    subtitle: 'Configure grammar rules to force exact operator associativity/precedence, compute numeric AST values, or trigger ambiguity.',
     icon: <GitBranch className="w-3.5 h-3.5" />
   },
   {
     id: 'lab-attribute-grammar',
     shortTitle: '4. Attribute Rules',
-    title: 'Interactive Attribute Grammar & Type-Coercion Workbench',
-    subtitle: 'Modify symbol-table declarations, expressions, and coercion policies to inspect intrinsic/inherited/synthesized attributes.',
+    title: 'Static Semantics & Attribute Type-Check Solver',
+    subtitle: 'Solve type-mismatch bugs by configuring symbol tables, assignment operands, and widening vs. strict policies.',
     icon: <ShieldCheck className="w-3.5 h-3.5" />
   },
   {
     id: 'lab-stack-bin',
-    shortTitle: '5. L1 Stack VM',
-    title: 'Live While / L1 Compiler, Stack Machine & M_bin Workbench',
-    subtitle: 'Write real L1 code (`:=`, `while`, `repeat-until`, `if-else`), watch opcodes execute, and trace M_bin.',
+    shortTitle: '5. L1 Coding & VM',
+    title: 'L1 Programming Challenges, Stack Machine & M_bin',
+    subtitle: 'Write real L1 imperative programs (`:=`, `while`, `repeat-until`, `if-else`) to solve tasks, verify final memory, and trace M_bin.',
     icon: <Cpu className="w-3.5 h-3.5" />
   },
   {
     id: 'lab-wp-hoare',
-    shortTitle: '6. Hoare & WP',
-    title: 'Symbolic Weakest Precondition & Loop Invariant Playground',
-    subtitle: 'Enter custom assignments and postconditions to compute symbolic backward WP, test concrete inputs, and trace loops.',
+    shortTitle: '6. WP & Proofs',
+    title: 'Weakest Precondition & Loop Invariant Problem Lab',
+    subtitle: 'Solve backward Hoare WP inequalities yourself, submit concrete counterexamples, and prove loop invariants.',
     icon: <Calculator className="w-3.5 h-3.5" />
   }
 ];
 
-/* Reusable Crisp SVG Tree Renderer */
+/* ---------------- Problem Suites ---------------- */
+
+interface CfgProblem {
+  id: string;
+  title: string;
+  prompt: string;
+  starterGrammar: string;
+  hint: string;
+  acceptTests: string[];
+  rejectTests: string[];
+}
+
+const CFG_PROBLEMS: CfgProblem[] = [
+  {
+    id: 'cfg-p1',
+    title: 'Problem 1: Even Number of Zeros',
+    prompt: 'Write a BNF grammar over {0, 1} accepting ONLY strings with an EVEN number of 0s (including empty string e and strings of 1s).',
+    starterGrammar: `<S> ::= 1<S> | e\n// Complete the 0-pairing rule!`,
+    hint: 'Whenever you emit a 0, switch or wrap with <A>0<S> where <A> skips 1s until the matching 0: <S> ::= 1<S> | 0<A>0<S> | e and <A> ::= 1<A> | e.',
+    acceptTests: ['', '11', '00', '10101', '011000'],
+    rejectTests: ['0', '10', '011', '000', '10100']
+  },
+  {
+    id: 'cfg-p2',
+    title: 'Problem 2: 0^a 1^b 0^c where a + c = b',
+    prompt: 'Build BNF rules so every leading 0 matches a 1, and every trailing 0 matches a 1 (Exam 3 Q6). Use start symbol <S> ::= <T><U>.',
+    starterGrammar: `<S> ::= <T><U>\n<T> ::= ?\n<U> ::= ?`,
+    hint: '<T> matches a leading 0 with a 1: `<T> ::= 0<T>1 | e`. <U> matches a 1 with a trailing 0: `<U> ::= 1<U>0 | e`.',
+    acceptTests: ['', '01', '10', '0110', '001110'],
+    rejectTests: ['0', '1', '010', '110', '0010']
+  },
+  {
+    id: 'cfg-p3',
+    title: 'Problem 3: Balanced Parentheses',
+    prompt: 'Write a BNF grammar generating all properly nested & concatenated parentheses over ( and ), including empty string e.',
+    starterGrammar: `<P> ::= (<P>) | e`,
+    hint: 'Notice `(<P>)` alone rejects `()()`. Add concatenation `<P><P>`: `<P> ::= (<P>)<P> | e`.',
+    acceptTests: ['', '()', '(())', '()()', '(()())'],
+    rejectTests: ['(', ')', ')(', '(()', '())']
+  }
+];
+
+interface EbnfProblem {
+  id: string;
+  title: string;
+  prompt: string;
+  targetBnf: string;
+  starterEbnf: string;
+  hint: string;
+  acceptTests: string[];
+  rejectTests: string[];
+}
+
+const EBNF_PROBLEMS: EbnfProblem[] = [
+  {
+    id: 'ebnf-p1',
+    title: 'Problem 1: Left-Recursive Addition to EBNF',
+    prompt: 'Translate the left-recursive BNF on the left into equivalent non-recursive EBNF using braces { ... }.',
+    targetBnf: `<E> ::= <E> + a | a`,
+    starterEbnf: `<E> ::= a`,
+    hint: 'One `a` followed by zero or more `+ a` pairs: `<E> ::= a {+ a}`.',
+    acceptTests: ['a', 'a+a', 'a+a+a'],
+    rejectTests: ['', '+a', 'a+', 'aa', 'a++a']
+  },
+  {
+    id: 'ebnf-p2',
+    title: 'Problem 2: Fix the {a}{b} Trap to Match a^n b^n',
+    prompt: 'Grammar B currently uses `{a}{b}` (which accepts aab!). Rewrite Grammar B so it matches Grammar A (`a^n b^n`).',
+    targetBnf: `<S> ::= a <S> b | e`,
+    starterEbnf: `<S> ::= {a}{b}`,
+    hint: 'Paired growth `a^n b^n` is context-free nesting that cannot be flattened into independent `{a}{b}` loops; write `<S> ::= [a <S> b]`.',
+    acceptTests: ['', 'ab', 'aabb', 'aaabbb'],
+    rejectTests: ['a', 'b', 'aab', 'abb', 'ba']
+  },
+  {
+    id: 'ebnf-p3',
+    title: 'Problem 3: Optional Else Statement',
+    prompt: 'Write an EBNF rule for `if b then s` with an OPTIONAL `else s` branch using `[ ... ]`.',
+    targetBnf: `<I> ::= if b then s | if b then s else s`,
+    starterEbnf: `<I> ::= if b then s`,
+    hint: 'Wrap the optional tail in brackets: `<I> ::= if b then s [else s]`.',
+    acceptTests: ['if b then s', 'if b then s else s'],
+    rejectTests: ['if b then', 'else s', 'if b then s else s else s']
+  }
+];
+
+interface L1Problem {
+  id: string;
+  title: string;
+  prompt: string;
+  starterCode: string;
+  initMem: Record<string, number>;
+  hint: string;
+  verify: (finalMem: Record<string, number>) => { ok: boolean; detail: string };
+}
+
+const L1_PROBLEMS: L1Problem[] = [
+  {
+    id: 'l1-p1',
+    title: 'Problem 1: Swap x and y Using Temp z',
+    prompt: 'Starting with x = 7, y = 19, z = 0, write an L1 sequence so that after execution x = 19 and y = 7.',
+    starterCode: `// Swap x and y using z\nx := y`,
+    initMem: { x: 7, y: 19, z: 0, s: 0 },
+    hint: 'Save `x` first before overwriting it: `z := x; x := y; y := z`.',
+    verify: (m) => ({
+      ok: m.x === 19 && m.y === 7,
+      detail: m.x === 19 && m.y === 7 ? 'x=19 and y=7! Clean 3-step swap verified.' : `Got x=${m.x}, y=${m.y} (expected x=19, y=7).`
+    })
+  },
+  {
+    id: 'l1-p2',
+    title: 'Problem 2: Loop Sum 1 + 2 + 3 + 4 into s',
+    prompt: 'Starting with x = 1, y = 5, s = 0, write a `while` or `repeat-until` loop that accumulates 1 + 2 + 3 + 4 = 10 into `s`.',
+    starterCode: `while x < y do\n  // add x to s and advance x\n  x := x + 1\nend`,
+    initMem: { x: 1, y: 5, z: 0, s: 0 },
+    hint: 'Inside `while x < y do ... end`, update `s := s + x; x := x + 1`.',
+    verify: (m) => ({
+      ok: m.s === 10,
+      detail: m.s === 10 ? 'Loop terminated with s = 10!' : `Got s=${m.s} (expected s=10).`
+    })
+  },
+  {
+    id: 'l1-p3',
+    title: 'Problem 3: Compute max(x, y) into z',
+    prompt: 'Starting with x = 3, y = 11, write an `if ... then ... else ... end` command that stores the larger of x and y into `z`.',
+    starterCode: `if x > y then\n  z := 0\nelse\n  z := 0\nend`,
+    initMem: { x: 3, y: 11, z: 0, s: 0 },
+    hint: 'If `x > y` then `z := x` else `z := y`.',
+    verify: (m) => ({
+      ok: m.z === 11,
+      detail: m.z === 11 ? 'Correct! z stores max(3, 11) = 11.' : `Got z=${m.z} (expected z=11).`
+    })
+  }
+];
+
+interface WpProblem {
+  id: string;
+  title: string;
+  prompt: string;
+  program: string;
+  post: string;
+  expectedWp: string;
+  hint: string;
+}
+
+const WP_PROBLEMS: WpProblem[] = [
+  {
+    id: 'wp-p1',
+    title: 'Problem 1: Single Assignment WP (Exam 3 Q11 Style)',
+    prompt: 'Solve for the weakest precondition of `y := 2 * x + 1` given `{y > 9}`.',
+    program: 'y := 2 * x + 1',
+    post: 'y > 9',
+    expectedWp: 'x > 4',
+    hint: 'Substitute `2 * x + 1` for `y` in `y > 9` → `2x + 1 > 9` → `2x > 8` → `x > 4`.',
+  },
+  {
+    id: 'wp-p2',
+    title: 'Problem 2: Two-Step Sequence WP',
+    prompt: 'Work strictly backward across `x := x - 3; y := 2 * x` to find the weakest precondition guaranteeing `{y >= 10}`.',
+    program: 'x := x - 3;\ny := 2 * x',
+    post: 'y >= 10',
+    expectedWp: 'x >= 8',
+    hint: 'Step 1 (last stmt): `2 * x >= 10` (`x >= 5`). Step 2 (first stmt): `(x - 3) >= 5` → `x >= 8`.',
+  },
+  {
+    id: 'wp-p3',
+    title: 'Problem 3: Negative Coefficient Flip',
+    prompt: 'Solve for the weakest precondition of `k := 10 - 2 * k` given `{k <= 4}`.',
+    program: 'k := 10 - 2 * k',
+    post: 'k <= 4',
+    expectedWp: 'k >= 3',
+    hint: 'Substitute: `10 - 2k <= 4` → `-2k <= -6` → divide by `-2` and FLIP `<=` to `>=` → `k >= 3`.',
+  }
+];
+
+/* ---------------- Reusable Crisp SVG Tree Renderer ---------------- */
 const SvgDerivationTree: React.FC<{ tree: DerivationTreeNode; title?: string }> = ({ tree, title }) => {
   const { nodes, height } = useMemo(() => layoutSvgTree(tree, 640, 26, 56), [tree]);
   return (
@@ -158,7 +337,7 @@ const SvgDerivationTree: React.FC<{ tree: DerivationTreeNode; title?: string }> 
   );
 };
 
-/* Presets */
+/* ---------------- Presets ---------------- */
 const CFG_PRESETS = [
   {
     label: 'Even Zeros (Exam 2 Q30)',
@@ -179,29 +358,6 @@ const CFG_PRESETS = [
     label: 'Balanced Parentheses',
     grammar: `<P> ::= (<P>)<P> | e`,
     sample: '(()())'
-  },
-  {
-    label: 'Simple Arithmetic',
-    grammar: `<expr> ::= <expr> + <term> | <term>\n<term> ::= <term> * <factor> | <factor>\n<factor> ::= a | b | c | (<expr>)`,
-    sample: 'a+b*c'
-  }
-];
-
-const BNF_EBNF_PRESETS = [
-  {
-    label: 'Matched a^n b^n vs Trap {a}{b}',
-    bnf: `<S> ::= a <S> b | e`,
-    ebnf: `<S> ::= {a}{b}`
-  },
-  {
-    label: 'Addition List (Equivalent)',
-    bnf: `<E> ::= <E> + a | a`,
-    ebnf: `<E> ::= a {+ a}`
-  },
-  {
-    label: '0-or-1 Else vs Infinite Else',
-    bnf: `<I> ::= if b then s | if b then s else s`,
-    ebnf: `<I> ::= if b then s [else s]`
   }
 ];
 
@@ -217,14 +373,9 @@ const L1_PRESETS = [
     mem: { x: 1, y: 4, s: 0, z: 0 }
   },
   {
-    label: '3-Step Swap (Exam 2 Q74)',
+    label: '3-Step Swap',
     code: `z := x;\nx := y;\ny := z`,
     mem: { x: 7, y: 19, s: 0, z: 0 }
-  },
-  {
-    label: 'If-Then-Else Branch',
-    code: `if x < y then\n  z := y - x\nelse\n  z := x - y\nend`,
-    mem: { x: 3, y: 11, s: 0, z: 0 }
   }
 ];
 
@@ -237,18 +388,72 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
   const initialTab: LabModuleId = highlightAnchorId?.startsWith('essay-') ? 'lab-wp-hoare' : 'lab-grammar-sandbox';
   const [activeLab, setActiveLab] = useState<LabModuleId>(initialTab);
 
-  /* ---------------- Lab 1: CFG Playground ---------------- */
-  const [cfgText, setCfgText] = useState(CFG_PRESETS[0].grammar);
-  const [cfgTestInput, setCfgTestInput] = useState(CFG_PRESETS[0].sample);
+  // Persistent solved problem IDs across all 6 labs
+  const [solvedProblems, setSolvedProblems] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem('csc145_lab_problems_solved');
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const markProblemSolved = (probId: string, labId: LabModuleId) => {
+    setSolvedProblems((prev) => {
+      if (prev.includes(probId)) return prev;
+      const next = [...prev, probId];
+      try {
+        localStorage.setItem('csc145_lab_problems_solved', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+    onMarkLabComplete(labId);
+  };
+
+  /* ---------------- Lab 1: CFG Problem Solver + Playground ---------------- */
+  const [cfgProblemIdx, setCfgProblemIdx] = useState(0);
+  const [cfgText, setCfgText] = useState(CFG_PROBLEMS[0].starterGrammar);
+  const [cfgTestInput, setCfgTestInput] = useState('10101');
+  const [cfgHintOpen, setCfgHintOpen] = useState(false);
+  const [cfgSuiteReport, setCfgSuiteReport] = useState<{
+    passed: boolean;
+    cases: { str: string; expected: boolean; actual: boolean }[];
+  } | null>(null);
   const [generatedSamples, setGeneratedSamples] = useState<string[]>([]);
 
+  const activeCfgProblem = CFG_PROBLEMS[cfgProblemIdx];
   const parsedCfg = useMemo(() => parseBnfText(cfgText), [cfgText]);
   const cfgRecognition = useMemo(() => testCfgMembership(cfgTestInput, parsedCfg), [cfgTestInput, parsedCfg]);
 
-  /* ---------------- Lab 2: BNF <-> EBNF Fuzzer ---------------- */
-  const [cmpBnfText, setCmpBnfText] = useState(BNF_EBNF_PRESETS[0].bnf);
-  const [cmpEbnfText, setCmpEbnfText] = useState(BNF_EBNF_PRESETS[0].ebnf);
-  const [probeString, setProbeString] = useState('aaab');
+  const runCfgProblemCheck = () => {
+    const cases: { str: string; expected: boolean; actual: boolean }[] = [];
+    let allPass = parsedCfg.errors.length === 0;
+    for (const s of activeCfgProblem.acceptTests) {
+      const res = testCfgMembership(s, parsedCfg);
+      cases.push({ str: s || 'ε', expected: true, actual: res.accepted });
+      if (!res.accepted) allPass = false;
+    }
+    for (const s of activeCfgProblem.rejectTests) {
+      const res = testCfgMembership(s, parsedCfg);
+      cases.push({ str: s || 'ε', expected: false, actual: res.accepted });
+      if (res.accepted) allPass = false;
+    }
+    setCfgSuiteReport({ passed: allPass, cases });
+    if (allPass) markProblemSolved(activeCfgProblem.id, 'lab-grammar-sandbox');
+  };
+
+  /* ---------------- Lab 2: BNF <-> EBNF Problem Solver + Fuzzer ---------------- */
+  const [ebnfProblemIdx, setEbnfProblemIdx] = useState(0);
+  const [cmpBnfText, setCmpBnfText] = useState(EBNF_PROBLEMS[0].targetBnf);
+  const [cmpEbnfText, setCmpEbnfText] = useState(EBNF_PROBLEMS[0].starterEbnf);
+  const [ebnfHintOpen, setEbnfHintOpen] = useState(false);
+  const [probeString, setProbeString] = useState('a+a');
+  const [ebnfCheckReport, setEbnfCheckReport] = useState<{
+    passed: boolean;
+    cases: { str: string; expected: boolean; actual: boolean }[];
+  } | null>(null);
   const [fuzzResult, setFuzzResult] = useState<{
     tested: number;
     bnfOnly: string[];
@@ -256,10 +461,28 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
     both: string[];
   } | null>(null);
 
+  const activeEbnfProblem = EBNF_PROBLEMS[ebnfProblemIdx];
   const parsedCmpBnf = useMemo(() => parseBnfText(cmpBnfText), [cmpBnfText]);
   const parsedCmpEbnf = useMemo(() => expandEbnfToBnf(cmpEbnfText), [cmpEbnfText]);
   const bnfProbe = useMemo(() => testCfgMembership(probeString, parsedCmpBnf), [probeString, parsedCmpBnf]);
   const ebnfProbe = useMemo(() => testCfgMembership(probeString, parsedCmpEbnf), [probeString, parsedCmpEbnf]);
+
+  const runEbnfProblemCheck = () => {
+    const cases: { str: string; expected: boolean; actual: boolean }[] = [];
+    let allPass = parsedCmpEbnf.errors.length === 0;
+    for (const s of activeEbnfProblem.acceptTests) {
+      const res = testCfgMembership(s, parsedCmpEbnf);
+      cases.push({ str: s || 'ε', expected: true, actual: res.accepted });
+      if (!res.accepted) allPass = false;
+    }
+    for (const s of activeEbnfProblem.rejectTests) {
+      const res = testCfgMembership(s, parsedCmpEbnf);
+      cases.push({ str: s || 'ε', expected: false, actual: res.accepted });
+      if (res.accepted) allPass = false;
+    }
+    setEbnfCheckReport({ passed: allPass, cases });
+    if (allPass) markProblemSolved(activeEbnfProblem.id, 'lab-bnf-ebnf');
+  };
 
   const runEquivalenceFuzzer = () => {
     const pool = new Set<string>(['', 'a', 'b', 'ab', 'ba', 'aab', 'abb', 'aabb', 'aaab', 'abbb', 'aaabbb', 'a+a', 'a+a+a', 'if b then s', 'if b then s else s', 'if b then s else s else s']);
@@ -284,11 +507,13 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
     onMarkLabComplete('lab-bnf-ebnf');
   };
 
-  /* ---------------- Lab 3: Expression Parse Tree Explorer ---------------- */
-  const [exprInput, setExprInput] = useState('A + B * C ** D');
+  /* ---------------- Lab 3: Expression Parse Tree Solver ---------------- */
+  const [treeChallengeIdx, setTreeChallengeIdx] = useState(0);
+  const [exprInput, setExprInput] = useState('10 - 4 - 2');
   const [stratified, setStratified] = useState(true);
-  const [minusAssoc, setMinusAssoc] = useState<'left' | 'right'>('left');
-  const [expAssoc, setExpAssoc] = useState<'right' | 'left'>('right');
+  const [minusAssoc, setMinusAssoc] = useState<'left' | 'right'>('right');
+  const [expAssoc, setExpAssoc] = useState<'right' | 'left'>('left');
+  const [treeCheckMsg, setTreeCheckMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [showDanglingCompare, setShowDanglingCompare] = useState(false);
 
   const exprTreesResult = useMemo(
@@ -296,25 +521,102 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
     [exprInput, stratified, minusAssoc, expAssoc]
   );
 
-  /* ---------------- Lab 4: Attribute Grammar Workbench ---------------- */
-  const [symTable, setSymTable] = useState<Record<string, 'int' | 'real'>>({ A: 'real', B: 'int', C: 'int' });
+  const TREE_CHALLENGES = [
+    {
+      id: 'tree-p1',
+      title: 'Problem 1: Fix Wrong Subtraction Associativity',
+      prompt: 'Right now `10 - 4 - 2` evaluates right-associatively to `8`! Reconfigure the grammar toggles so `10 - 4 - 2` equals `4`.',
+      setupExpr: '10 - 4 - 2',
+      check: () => {
+        const val = exprTreesResult.astTrees[0] ? evaluateNumericAst(exprTreesResult.astTrees[0].tree) : null;
+        return stratified && exprInput.replace(/\s+/g, '') === '10-4-2' && val === 4
+          ? { ok: true, text: 'Solved! Left-recursive subtraction evaluates `(10 - 4) - 2 = 4`.' }
+          : { ok: false, text: `Currently evaluates to ${val ?? 'ambiguous/none'}. Make grammar Stratified with +/- Left-Recursive.` };
+      }
+    },
+    {
+      id: 'tree-p2',
+      title: 'Problem 2: Right-Associative Exponentiation',
+      prompt: 'Configure the grammar so `2 ** 3 ** 2` computes `2 ** (3 ** 2) = 512` instead of `(2 ** 3) ** 2 = 64`.',
+      setupExpr: '2 ** 3 ** 2',
+      check: () => {
+        const val = exprTreesResult.astTrees[0] ? evaluateNumericAst(exprTreesResult.astTrees[0].tree) : null;
+        return stratified && exprInput.replace(/\s+/g, '') === '2**3**2' && val === 512
+          ? { ok: true, text: 'Solved! Right-recursive `**` yields `2 ** (3 ** 2) = 512`.' }
+          : { ok: false, text: `Currently yields ${val ?? 'none'}. Set ** Assoc to Right-Recursive.` };
+      }
+    },
+    {
+      id: 'tree-p3',
+      title: 'Problem 3: Demonstrate Grammar Ambiguity',
+      prompt: 'Enter a multi-operator expression (no parens) and toggle the grammar to expose at least 2 distinct parse trees for the exact same input.',
+      setupExpr: 'A + B * C',
+      check: () =>
+        exprTreesResult.astTrees.length >= 2
+          ? { ok: true, text: `Solved! Produced ${exprTreesResult.astTrees.length} distinct parse trees for "${exprInput}"—proving ambiguity.` }
+          : { ok: false, text: 'Switch Grammar to "Flat Ambiguous (<E> op <E>)" with an expression containing 2+ operators.' }
+    }
+  ];
+
+  const activeTreeChallenge = TREE_CHALLENGES[treeChallengeIdx];
+
+  /* ---------------- Lab 4: Attribute Grammar Solver ---------------- */
+  const [attrChallengeIdx, setAttrChallengeIdx] = useState(0);
+  const [symTable, setSymTable] = useState<Record<string, 'int' | 'real'>>({ A: 'int', B: 'real', C: 'int' });
   const [attrLhs, setAttrLhs] = useState<'A' | 'B' | 'C'>('A');
   const [attrOp1, setAttrOp1] = useState<'A' | 'B' | 'C'>('B');
   const [attrOp2, setAttrOp2] = useState<'A' | 'B' | 'C'>('C');
   const [attrOperator, setAttrOperator] = useState<'+' | '*'>('+');
   const [allowWidening, setAllowWidening] = useState<boolean>(false);
+  const [attrCheckMsg, setAttrCheckMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const expectedType = symTable[attrLhs];
   const actualType: 'int' | 'real' = symTable[attrOp1] === 'int' && symTable[attrOp2] === 'int' ? 'int' : 'real';
   const attrPasses = allowWidening ? !(expectedType === 'int' && actualType === 'real') : actualType === expectedType;
 
-  /* ---------------- Lab 5: Editable L1 Compiler / Stack VM & M_bin ---------------- */
-  const [l1Code, setL1Code] = useState(L1_PRESETS[0].code);
-  const [l1InitMem, setL1InitMem] = useState<Record<string, number>>(L1_PRESETS[0].mem);
+  const ATTR_CHALLENGES = [
+    {
+      id: 'attr-p1',
+      title: 'Problem 1: Fix Narrowing Type Error Without Changing B: real',
+      prompt: 'Currently `A (int) = B (real) + C (int)` fails static checking because real → int narrows! Keep `B: real`, and fix the LHS declaration so `A = B + C` passes under Strict Sebesta rules.',
+      check: () =>
+        attrLhs === 'A' && symTable.B === 'real' && attrOp1 === 'B' && attrOp2 === 'C' && attrPasses && !allowWidening
+          ? { ok: true, text: 'Solved! Changing `var A : real` satisfies strict `actual_type == expected_type`.' }
+          : { ok: false, text: 'Keep `A = B + C`, keep `B: real`, keep Strict mode, and make the static check PASS.' }
+    },
+    {
+      id: 'attr-p2',
+      title: 'Problem 2: Allow Widening Coercion (int → real)',
+      prompt: 'Set `A: real, B: int, C: int` for `A = B + C`, and enable the policy that lets an `int` expression assign into a `real` target.',
+      check: () =>
+        symTable.A === 'real' && symTable.B === 'int' && symTable.C === 'int' && attrLhs === 'A' && allowWidening && attrPasses
+          ? { ok: true, text: 'Solved! Widening coercion (`int → real`) allows `A (real) = B (int) + C (int)`.' }
+          : { ok: false, text: 'Set `A: real`, `B: int`, `C: int`, expression `A = B + C`, and toggle Widening Policy ON.' }
+    },
+    {
+      id: 'attr-p3',
+      title: 'Problem 3: Prove Widening Still Blocks Precision Loss',
+      prompt: 'With Widening Policy ON, create an expression on `A = B * C` that STILL triggers `STATIC CHECK: TYPE ERROR` because of illegal narrowing.',
+      check: () =>
+        allowWidening && !attrPasses && expectedType === 'int' && actualType === 'real'
+          ? { ok: true, text: 'Solved! Even with widening enabled, assigning a `real` expression to an `int` target is rejected.' }
+          : { ok: false, text: 'Turn Widening ON, make LHS `int`, and make at least one RHS operand `real`.' }
+    }
+  ];
+
+  const activeAttrChallenge = ATTR_CHALLENGES[attrChallengeIdx];
+
+  /* ---------------- Lab 5: L1 Problem Solver, Stack VM & M_bin ---------------- */
+  const [l1ProblemIdx, setL1ProblemIdx] = useState(0);
+  const [l1Code, setL1Code] = useState(L1_PROBLEMS[0].starterCode);
+  const [l1InitMem, setL1InitMem] = useState<Record<string, number>>(L1_PROBLEMS[0].initMem);
+  const [l1HintOpen, setL1HintOpen] = useState(false);
+  const [l1CheckMsg, setL1CheckMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [vmStepIdx, setVmStepIdx] = useState(0);
   const [vmPlaying, setVmPlaying] = useState(false);
   const [binInput, setBinInput] = useState('1011');
 
+  const activeL1Problem = L1_PROBLEMS[l1ProblemIdx];
   const compiledVm = useMemo(() => compileAndRunL1(l1Code, l1InitMem), [l1Code, l1InitMem]);
   const vmTotalSteps = compiledVm.steps.length;
   const activeVmStep = compiledVm.steps[Math.min(vmStepIdx, Math.max(0, vmTotalSteps - 1))];
@@ -332,6 +634,19 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
     }, 650);
     return () => window.clearInterval(t);
   }, [vmPlaying, vmTotalSteps]);
+
+  const runL1ProblemCheck = () => {
+    if (compiledVm.error || compiledVm.steps.length === 0) {
+      setL1CheckMsg({ ok: false, text: compiledVm.error ?? 'Program failed to compile.' });
+      return;
+    }
+    const lastStep = compiledVm.steps[compiledVm.steps.length - 1];
+    setVmStepIdx(compiledVm.steps.length - 1);
+    setVmPlaying(false);
+    const res = activeL1Problem.verify(lastStep.mem);
+    setL1CheckMsg({ ok: res.ok, text: res.detail });
+    if (res.ok) markProblemSolved(activeL1Problem.id, 'lab-stack-bin');
+  };
 
   const mBinTrace = useMemo(() => {
     const clean = binInput.replace(/[^01]/g, '').slice(0, 12);
@@ -360,26 +675,39 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
     return { valid: true, steps, value: acc };
   }, [binInput]);
 
-  /* ---------------- Lab 6: Symbolic WP + Concrete State Tester + Loop Invariant ---------------- */
-  const [wpProgram, setWpProgram] = useState('x := x + 2;\ny := 3 * x');
-  const [wpPost, setWpPost] = useState('y > 12');
-  const [concreteEnv, setConcreteEnv] = useState<Record<string, number>>({ x: 3, y: 0, a: 2, b: 3, sum: 0 });
+  /* ---------------- Lab 6: WP Problem Solver + Concrete Counterexample + Loop Invariant ---------------- */
+  const [wpProblemIdx, setWpProblemIdx] = useState(0);
+  const [wpProgram, setWpProgram] = useState(WP_PROBLEMS[0].program);
+  const [wpPost, setWpPost] = useState(WP_PROBLEMS[0].post);
+  const [userWpAnswer, setUserWpAnswer] = useState('');
+  const [wpHintOpen, setWpHintOpen] = useState(false);
+  const [wpSolveResult, setWpSolveResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [showSymbolicWork, setShowSymbolicWork] = useState(false);
+  const [concreteEnv, setConcreteEnv] = useState<Record<string, number>>({ x: 3, y: 0, k: 2, a: 2, b: 3 });
   const [loopTargetX, setLoopTargetX] = useState(4);
   const [loopInitY, setLoopInitY] = useState(1);
   const [loopInvChoice, setLoopInvChoice] = useState<'y <= x' | 'y < x' | 'y == x'>('y <= x');
   const [showProofRubrics, setShowProofRubrics] = useState(Boolean(highlightAnchorId?.startsWith('essay-')));
   const [essayRevealed, setEssayRevealed] = useState<Record<string, boolean>>({});
 
+  const activeWpProblem = WP_PROBLEMS[wpProblemIdx];
   const wpAnalysis = useMemo(() => computeSymbolicWp(wpProgram, wpPost), [wpProgram, wpPost]);
   const concreteRun = useMemo(() => runConcreteWpCheck(wpProgram, wpPost, concreteEnv), [wpProgram, wpPost, concreteEnv]);
 
-  // Variables appearing in wpProgram or wpPost for concrete inputs
   const wpDetectedVars = useMemo(() => {
     const matches = `${wpProgram} ${wpPost}`.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? [];
     return Array.from(new Set(matches)).slice(0, 5);
   }, [wpProgram, wpPost]);
 
-  // Loop invariant obligations live evaluator for `while y <> x do y := y + 1 {y == x}`
+  const checkUserWpSolution = () => {
+    const res = verifyWpAnswer(userWpAnswer, activeWpProblem.expectedWp);
+    setWpSolveResult({ ok: res.valid, text: res.reason });
+    if (res.valid) {
+      setShowSymbolicWork(true);
+      markProblemSolved(activeWpProblem.id, 'lab-wp-hoare');
+    }
+  };
+
   const loopEval = useMemo(() => {
     const checkI = (yVal: number) =>
       loopInvChoice === 'y <= x' ? yVal <= loopTargetX : loopInvChoice === 'y < x' ? yVal < loopTargetX : yVal === loopTargetX;
@@ -398,10 +726,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
       curY = nextY;
     }
     const terminated = curY === loopTargetX;
-    const exitImpliesQ =
-      loopInvChoice === 'y <= x' || loopInvChoice === 'y == x'
-        ? true
-        : false; // (y < x && y == x) is contradictory, never reached from true loop exit!
+    const exitImpliesQ = loopInvChoice === 'y <= x' || loopInvChoice === 'y == x';
     return { initHolds, trace, terminated, finalY: curY, exitImpliesQ };
   }, [loopTargetX, loopInitY, loopInvChoice]);
 
@@ -414,8 +739,10 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
       <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-              <FlaskConical className="w-4 h-4" /> Experimental Laboratory · {completedLabIds.length}/6 Workbenches Explored
+            <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              <FlaskConical className="w-4 h-4" /> Problem-Solving Laboratory ·{' '}
+              <span className="tabular-nums">{solvedProblems.length}/18 Problems Solved</span> ·{' '}
+              <span className="tabular-nums">{completedLabIds.length}/6 Labs</span>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-neutral-900 dark:text-neutral-50 mt-1">
               {activeMeta.title}
@@ -433,7 +760,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
-            {isLabCompleted ? 'Explored' : 'Mark Explored'}
+            {isLabCompleted ? 'Lab Completed' : 'Mark Lab Done'}
           </button>
         </div>
 
@@ -461,163 +788,116 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
       </div>
 
       {/* ==================================================================== */}
-      {/* LAB 1: FREE-EDIT CFG GRAMMAR PLAYGROUND & TREE VISUALIZER            */}
+      {/* LAB 1: CFG PROBLEM SOLVER & FREE GRAMMAR PLAYGROUND                  */}
       {/* ==================================================================== */}
       {activeLab === 'lab-grammar-sandbox' && (
-        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mr-1">Load Preset:</span>
-            {CFG_PRESETS.map((p) => (
-              <button
-                key={p.label}
-                type="button"
-                onClick={() => {
-                  setCfgText(p.grammar);
-                  setCfgTestInput(p.sample);
-                  setGeneratedSamples([]);
-                  onMarkLabComplete('lab-grammar-sandbox');
-                }}
-                className="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#2f3034]"
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Left: Grammar Editor + Generator */}
-            <div className="lg:col-span-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                  Edit BNF Rules (first LHS is Start Symbol; use <code>e</code> for empty string):
-                </label>
-                <textarea
-                  rows={6}
-                  value={cfgText}
-                  onChange={(e) => {
-                    setCfgText(e.target.value);
-                    onMarkLabComplete('lab-grammar-sandbox');
-                  }}
-                  spellCheck={false}
-                  className="w-full p-3.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-                {parsedCfg.errors.length > 0 && (
-                  <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{parsedCfg.errors[0]}</p>
-                )}
+        <div className="space-y-5">
+          {/* Problem Mission Card */}
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {CFG_PROBLEMS.map((p, idx) => {
+                  const solved = solvedProblems.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setCfgProblemIdx(idx);
+                        setCfgText(p.starterGrammar);
+                        setCfgTestInput(p.acceptTests[1] ?? '');
+                        setCfgSuiteReport(null);
+                        setCfgHintOpen(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        cfgProblemIdx === idx
+                          ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                          : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] text-neutral-700 dark:text-neutral-200'
+                      }`}
+                    >
+                      {solved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Trophy className="w-3.5 h-3.5" />}
+                      {p.title.split(':')[0]}
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                    Random Sentence Generator
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGeneratedSamples(generateSampleSentences(parsedCfg, 6));
-                      onMarkLabComplete('lab-grammar-sandbox');
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 text-xs font-semibold"
-                  >
-                    <RefreshCw className="w-3 h-3" /> Generate 6
-                  </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCfgHintOpen((h) => !h)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] text-xs font-medium"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" /> {cfgHintOpen ? 'Hide Hint' : 'Hint'}
+                </button>
+                <button
+                  type="button"
+                  onClick={runCfgProblemCheck}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" /> Test My Solution
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{activeCfgProblem.title}</div>
+              <p className="text-xs text-neutral-700 dark:text-neutral-300 mt-0.5">{activeCfgProblem.prompt}</p>
+            </div>
+
+            {cfgHintOpen && (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
+                <strong>Hint:</strong> {activeCfgProblem.hint}
+              </div>
+            )}
+
+            {cfgSuiteReport && (
+              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#16171a] p-3.5 space-y-2">
+                <div
+                  className={`text-xs font-bold flex items-center gap-1.5 ${
+                    cfgSuiteReport.passed ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {cfgSuiteReport.passed ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                  {cfgSuiteReport.passed
+                    ? 'All 10 test strings passed! Grammar problem solved.'
+                    : 'Some test cases failed — inspect counterexamples below and refine your BNF.'}
                 </div>
-                {generatedSamples.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {generatedSamples.map((s, idx) => (
+                <div className="flex flex-wrap gap-1.5">
+                  {cfgSuiteReport.cases.map((c, idx) => {
+                    const ok = c.expected === c.actual;
+                    return (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => setCfgTestInput(s === 'ε' ? '' : s)}
-                        className="px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] font-mono text-xs text-neutral-900 dark:text-neutral-100 hover:border-emerald-500"
+                        onClick={() => setCfgTestInput(c.str === 'ε' ? '' : c.str)}
+                        className={`px-2 py-1 rounded-md border font-mono text-[11px] ${
+                          ok
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/25 text-emerald-800 dark:text-emerald-200'
+                            : 'border-rose-400 dark:border-rose-700 bg-rose-50/60 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
+                        }`}
                       >
-                        {s === 'ε' ? 'ε (empty)' : `"${s}"`}
+                        {c.str}: {c.expected ? 'should accept' : 'should reject'} ({ok ? 'OK' : `got ${c.actual ? 'ACCEPT' : 'REJECT'}`})
                       </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                    Click Generate to sample strings from your current BNF grammar, or click any generated string to parse it.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Right: Live String Parser + Leftmost Derivation + Parse Tree SVG */}
-            <div className="lg:col-span-7 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                  Test Any String Against Your Grammar (blank tests empty string <code>e</code>):
-                </label>
-                <input
-                  type="text"
-                  value={cfgTestInput}
-                  onChange={(e) => {
-                    setCfgTestInput(e.target.value);
-                    onMarkLabComplete('lab-grammar-sandbox');
-                  }}
-                  placeholder="Type any string e.g. 10101 or a+b*c"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#111214] font-mono text-sm text-neutral-900 dark:text-neutral-100"
-                />
-              </div>
-
-              <div
-                className={`rounded-xl border p-3.5 text-xs ${
-                  cfgRecognition.accepted
-                    ? 'border-emerald-400 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100'
-                    : 'border-rose-400 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-950 dark:text-rose-100'
-                }`}
-              >
-                <div className="font-semibold flex items-center gap-1.5 text-xs sm:text-sm">
-                  {cfgRecognition.accepted ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  ) : (
-                    <XCircle className="w-4 h-4 text-rose-500" />
-                  )}
-                  {cfgRecognition.reason}
+                    );
+                  })}
                 </div>
               </div>
-
-              {cfgRecognition.derivation.length > 0 && (
-                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-3.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
-                    Leftmost Derivation Trace
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
-                    {cfgRecognition.derivation.map((step, i) => (
-                      <React.Fragment key={i}>
-                        <span className="px-2 py-1 rounded bg-white dark:bg-[#1c1d20] border border-neutral-200 dark:border-neutral-800">
-                          {step}
-                        </span>
-                        {i < cfgRecognition.derivation.length - 1 && <span className="text-neutral-400">⇒</span>}
-                      </React.Fragment>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {cfgRecognition.tree && <SvgDerivationTree tree={cfgRecognition.tree} title="Live Parse Tree (Derived From Your Rules)" />}
-            </div>
+            )}
           </div>
-        </div>
-      )}
 
-      {/* ==================================================================== */}
-      {/* LAB 2: BNF VS EBNF LIVE EQUIVALENCE & COUNTEREXAMPLE FUZZER          */}
-      {/* ==================================================================== */}
-      {activeLab === 'lab-bnf-ebnf' && (
-        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mr-1">Experiments:</span>
-              {BNF_EBNF_PRESETS.map((p) => (
+              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mr-1">Free Sandbox Presets:</span>
+              {CFG_PRESETS.map((p) => (
                 <button
                   key={p.label}
                   type="button"
                   onClick={() => {
-                    setCmpBnfText(p.bnf);
-                    setCmpEbnfText(p.ebnf);
-                    setFuzzResult(null);
+                    setCfgText(p.grammar);
+                    setCfgTestInput(p.sample);
+                    setGeneratedSamples([]);
+                    setCfgSuiteReport(null);
                   }}
                   className="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#2f3034]"
                 >
@@ -625,380 +905,677 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              onClick={runEquivalenceFuzzer}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 text-xs font-semibold whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" /> Fuzz &amp; Compare Languages
-            </button>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                Grammar A (Pure BNF)
-              </label>
-              <textarea
-                rows={4}
-                value={cmpBnfText}
-                onChange={(e) => {
-                  setCmpBnfText(e.target.value);
-                  setFuzzResult(null);
-                  onMarkLabComplete('lab-bnf-ebnf');
-                }}
-                spellCheck={false}
-                className="w-full p-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-emerald-300"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                Grammar B (EBNF supporting <code>{'{rep}'}</code>, <code>{'[opt]'}</code>, <code>(a|b)</code>)
-              </label>
-              <textarea
-                rows={4}
-                value={cmpEbnfText}
-                onChange={(e) => {
-                  setCmpEbnfText(e.target.value);
-                  setFuzzResult(null);
-                  onMarkLabComplete('lab-bnf-ebnf');
-                }}
-                spellCheck={false}
-                className="w-full p-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-amber-300"
-              />
-            </div>
-          </div>
-
-          {/* Live String Probe Against Both */}
-          <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 shrink-0">
-                Test Custom String on Both:
-              </label>
-              <input
-                type="text"
-                value={probeString}
-                onChange={(e) => {
-                  setProbeString(e.target.value);
-                  onMarkLabComplete('lab-bnf-ebnf');
-                }}
-                placeholder="e.g. aaab or a+a+a"
-                className="flex-1 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1a1a1c] font-mono text-xs sm:text-sm"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div
-                className={`p-3 rounded-lg border ${
-                  bnfProbe.accepted
-                    ? 'border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/25'
-                    : 'border-rose-500/70 bg-rose-50/50 dark:bg-rose-950/25'
-                }`}
-              >
-                <span className="font-semibold">Grammar A (BNF):</span> {bnfProbe.accepted ? 'ACCEPTED' : 'REJECTED'}
-              </div>
-              <div
-                className={`p-3 rounded-lg border ${
-                  ebnfProbe.accepted
-                    ? 'border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/25'
-                    : 'border-rose-500/70 bg-rose-50/50 dark:bg-rose-950/25'
-                }`}
-              >
-                <span className="font-semibold">Grammar B (EBNF):</span> {ebnfProbe.accepted ? 'ACCEPTED' : 'REJECTED'}
-              </div>
-            </div>
-          </div>
-
-          {fuzzResult && (
-            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3 text-xs">
-              <div className="font-semibold text-neutral-900 dark:text-neutral-100 tabular-nums">
-                Fuzzer tested {fuzzResult.tested} candidate strings across both grammars:
-              </div>
-              {fuzzResult.bnfOnly.length === 0 && fuzzResult.ebnfOnly.length === 0 ? (
-                <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                  No mismatches found across {fuzzResult.tested} sample strings — Grammar A and Grammar B matched on every tested case!
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-5 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                    Your BNF Solution (first LHS = Start Symbol; <code>e</code> = empty string):
+                  </label>
+                  <textarea
+                    rows={6}
+                    value={cfgText}
+                    onChange={(e) => {
+                      setCfgText(e.target.value);
+                      setCfgSuiteReport(null);
+                    }}
+                    spellCheck={false}
+                    className="w-full p-3.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                  {parsedCfg.errors.length > 0 && (
+                    <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{parsedCfg.errors[0]}</p>
+                  )}
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20 p-3">
-                    <div className="font-semibold text-amber-800 dark:text-amber-300 mb-1">
-                      Counterexamples Accepted ONLY by BNF ({fuzzResult.bnfOnly.length})
-                    </div>
-                    <div className="font-mono">{fuzzResult.bnfOnly.join(', ') || 'None'}</div>
+
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+                      Sample Strings From Your Rules
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGeneratedSamples(generateSampleSentences(parsedCfg, 6))}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 text-xs font-semibold"
+                    >
+                      <RefreshCw className="w-3 h-3" /> Generate 6
+                    </button>
                   </div>
-                  <div className="rounded-lg border border-rose-400/60 bg-rose-50/50 dark:bg-rose-950/20 p-3">
-                    <div className="font-semibold text-rose-800 dark:text-rose-300 mb-1">
-                      Counterexamples Accepted ONLY by EBNF ({fuzzResult.ebnfOnly.length})
+                  {generatedSamples.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {generatedSamples.map((s, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setCfgTestInput(s === 'ε' ? '' : s)}
+                          className="px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] font-mono text-xs text-neutral-900 dark:text-neutral-100 hover:border-emerald-500"
+                        >
+                          {s === 'ε' ? 'ε (empty)' : `"${s}"`}
+                        </button>
+                      ))}
                     </div>
-                    <div className="font-mono">{fuzzResult.ebnfOnly.join(', ') || 'None'}</div>
+                  ) : (
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                      Generate strings from your BNF to check whether your grammar accidentally produces invalid outputs.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                    Live String Tester (blank tests empty string <code>e</code>):
+                  </label>
+                  <input
+                    type="text"
+                    value={cfgTestInput}
+                    onChange={(e) => setCfgTestInput(e.target.value)}
+                    placeholder="Type any string e.g. 10101 or (()())"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#111214] font-mono text-sm text-neutral-900 dark:text-neutral-100"
+                  />
+                </div>
+
+                <div
+                  className={`rounded-xl border p-3.5 text-xs ${
+                    cfgRecognition.accepted
+                      ? 'border-emerald-400 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-100'
+                      : 'border-rose-400 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-rose-950 dark:text-rose-100'
+                  }`}
+                >
+                  <div className="font-semibold flex items-center gap-1.5 text-xs sm:text-sm">
+                    {cfgRecognition.accepted ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                    ) : (
+                      <XCircle className="w-4 h-4 text-rose-500" />
+                    )}
+                    {cfgRecognition.reason}
                   </div>
                 </div>
-              )}
-              <div className="text-neutral-600 dark:text-neutral-400">
-                <span className="font-semibold">Accepted by Both:</span>{' '}
-                <span className="font-mono">{fuzzResult.both.join(', ') || 'None'}</span>
+
+                {cfgRecognition.derivation.length > 0 && (
+                  <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-3.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
+                      Leftmost Derivation Trace
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+                      {cfgRecognition.derivation.map((step, i) => (
+                        <React.Fragment key={i}>
+                          <span className="px-2 py-1 rounded bg-white dark:bg-[#1c1d20] border border-neutral-200 dark:border-neutral-800">
+                            {step}
+                          </span>
+                          {i < cfgRecognition.derivation.length - 1 && <span className="text-neutral-400">⇒</span>}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {cfgRecognition.tree && <SvgDerivationTree tree={cfgRecognition.tree} title="Live Parse Tree" />}
               </div>
             </div>
-          )}
+          </div>
         </div>
       )}
 
       {/* ==================================================================== */}
-      {/* LAB 3: LIVE EXPRESSION & DANGLING-ELSE PARSE TREE BUILDER            */}
+      {/* LAB 2: BNF VS EBNF SOLVER & EQUIVALENCE FUZZER                       */}
       {/* ==================================================================== */}
-      {activeLab === 'lab-parse-tree' && (
-        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
-            <div className="lg:col-span-5">
-              <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
-                Enter Any Arithmetic Expression (<code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>, <code>**</code>, <code>()</code>):
-              </label>
-              <input
-                type="text"
-                value={exprInput}
-                onChange={(e) => {
-                  setExprInput(e.target.value);
-                  onMarkLabComplete('lab-parse-tree');
-                }}
-                placeholder="e.g. A + B * C ** D"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#111214] font-mono text-sm"
-              />
-            </div>
-            <div className="lg:col-span-7 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setStratified((s) => !s);
-                  onMarkLabComplete('lab-parse-tree');
-                }}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
-                  stratified
-                    ? 'bg-emerald-700 text-white'
-                    : 'bg-amber-600 text-white'
-                }`}
-              >
-                {stratified ? 'Grammar: Stratified (* > +)' : 'Grammar: Flat Ambiguous (<E> op <E>)'}
-              </button>
-              <button
-                type="button"
-                disabled={!stratified}
-                onClick={() => setMinusAssoc((a) => (a === 'left' ? 'right' : 'left'))}
-                className="px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-semibold text-neutral-800 dark:text-neutral-200 disabled:opacity-40 whitespace-nowrap"
-              >
-                +/- Assoc: {minusAssoc === 'left' ? 'Left-Recursive' : 'Right-Recursive'}
-              </button>
-              <button
-                type="button"
-                disabled={!stratified}
-                onClick={() => setExpAssoc((a) => (a === 'right' ? 'left' : 'right'))}
-                className="px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-semibold text-neutral-800 dark:text-neutral-200 disabled:opacity-40 whitespace-nowrap"
-              >
-                ** Assoc: {expAssoc === 'right' ? 'Right-Recursive' : 'Left-Recursive'}
-              </button>
-            </div>
-          </div>
+      {activeLab === 'lab-bnf-ebnf' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {EBNF_PROBLEMS.map((p, idx) => {
+                  const solved = solvedProblems.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setEbnfProblemIdx(idx);
+                        setCmpBnfText(p.targetBnf);
+                        setCmpEbnfText(p.starterEbnf);
+                        setProbeString(p.acceptTests[0] || '');
+                        setEbnfCheckReport(null);
+                        setFuzzResult(null);
+                        setEbnfHintOpen(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        ebnfProblemIdx === idx
+                          ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                          : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] text-neutral-700 dark:text-neutral-200'
+                      }`}
+                    >
+                      {solved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Trophy className="w-3.5 h-3.5" />}
+                      {p.title.split(':')[0]}
+                    </button>
+                  );
+                })}
+              </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-neutral-500 dark:text-neutral-400 mr-1">Try Expressions:</span>
-            {['A + B * C', '10 - 4 - 2', 'A ** B ** C', '(A + B) * C', 'A + B * C ** D'].map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                onClick={() => {
-                  setExprInput(ex);
-                  if (ex.includes('(')) setStratified(true);
-                  onMarkLabComplete('lab-parse-tree');
-                }}
-                className="px-2.5 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] font-mono text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#2f3034]"
-              >
-                {ex}
-              </button>
-            ))}
-          </div>
-
-          {exprTreesResult.error ? (
-            <div className="rounded-xl border border-rose-400 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 text-xs text-rose-900 dark:text-rose-200">
-              {exprTreesResult.error}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEbnfHintOpen((h) => !h)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] text-xs font-medium"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" /> {ebnfHintOpen ? 'Hide Hint' : 'Hint'}
+                </button>
+                <button
+                  type="button"
+                  onClick={runEbnfProblemCheck}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" /> Verify EBNF Solution
+                </button>
+              </div>
             </div>
-          ) : (
-            <div className={`grid grid-cols-1 ${exprTreesResult.astTrees.length > 1 ? 'lg:grid-cols-2' : ''} gap-4`}>
-              {exprTreesResult.astTrees.map((item, i) => (
-                <div key={i} className="space-y-2">
-                  <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] px-3.5 py-2 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-neutral-700 dark:text-neutral-300">{item.title}</span>
-                    <code className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{item.evaluated}</code>
-                  </div>
-                  <SvgDerivationTree tree={item.tree} />
+
+            <div>
+              <div className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{activeEbnfProblem.title}</div>
+              <p className="text-xs text-neutral-700 dark:text-neutral-300 mt-0.5">{activeEbnfProblem.prompt}</p>
+            </div>
+
+            {ebnfHintOpen && (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
+                <strong>Hint:</strong> {activeEbnfProblem.hint}
+              </div>
+            )}
+
+            {ebnfCheckReport && (
+              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#16171a] p-3.5 space-y-2">
+                <div
+                  className={`text-xs font-bold flex items-center gap-1.5 ${
+                    ebnfCheckReport.passed ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {ebnfCheckReport.passed ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+                  {ebnfCheckReport.passed ? 'Equivalent! Your EBNF passed every test case.' : 'Mismatch found on test cases below:'}
                 </div>
-              ))}
-            </div>
-          )}
+                <div className="flex flex-wrap gap-1.5">
+                  {ebnfCheckReport.cases.map((c, idx) => {
+                    const ok = c.expected === c.actual;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setProbeString(c.str === 'ε' ? '' : c.str)}
+                        className={`px-2 py-1 rounded-md border font-mono text-[11px] ${
+                          ok
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/25 text-emerald-800 dark:text-emerald-200'
+                            : 'border-rose-400 dark:border-rose-700 bg-rose-50/60 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
+                        }`}
+                      >
+                        {c.str}: {ok ? 'OK' : `FAIL (got ${c.actual ? 'ACCEPT' : 'REJECT'})`}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
 
-          <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800">
-            <button
-              type="button"
-              onClick={() => setShowDanglingCompare((v) => !v)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
-            >
-              <ChevronDown className={`w-4 h-4 transition-transform ${showDanglingCompare ? 'rotate-180' : ''}`} />
-              {showDanglingCompare ? 'Hide Dangling-Else Structural Diagram' : 'Compare Dangling-Else Parse Trees (`<matched>` vs `<unmatched>`)'}
-            </button>
-            {showDanglingCompare && (
-              <ConceptDiagram
-                diagramId="dangling-else-trees"
-                caption="Ambiguous vs. matched/unmatched resolution for `if c1 then if c2 then s1 else s2`."
-              />
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Grammar A (Reference BNF — editable for free comparison)
+                </label>
+                <textarea
+                  rows={4}
+                  value={cmpBnfText}
+                  onChange={(e) => {
+                    setCmpBnfText(e.target.value);
+                    setFuzzResult(null);
+                  }}
+                  spellCheck={false}
+                  className="w-full p-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-emerald-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Grammar B (Your EBNF Solution: <code>{'{rep}'}</code>, <code>{'[opt]'}</code>, <code>(a|b)</code>)
+                </label>
+                <textarea
+                  rows={4}
+                  value={cmpEbnfText}
+                  onChange={(e) => {
+                    setCmpEbnfText(e.target.value);
+                    setFuzzResult(null);
+                    setEbnfCheckReport(null);
+                  }}
+                  spellCheck={false}
+                  className="w-full p-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-amber-300"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-1 min-w-[220px] items-center gap-2">
+                  <label className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 shrink-0">
+                    Probe String:
+                  </label>
+                  <input
+                    type="text"
+                    value={probeString}
+                    onChange={(e) => setProbeString(e.target.value)}
+                    placeholder="e.g. a+a or aaab"
+                    className="flex-1 px-3 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#1a1a1c] font-mono text-xs sm:text-sm"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={runEquivalenceFuzzer}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 text-xs font-semibold whitespace-nowrap"
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> Fuzz A vs. B
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div
+                  className={`p-3 rounded-lg border ${
+                    bnfProbe.accepted
+                      ? 'border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/25'
+                      : 'border-rose-500/70 bg-rose-50/50 dark:bg-rose-950/25'
+                  }`}
+                >
+                  <span className="font-semibold">Grammar A (BNF):</span> {bnfProbe.accepted ? 'ACCEPTED' : 'REJECTED'}
+                </div>
+                <div
+                  className={`p-3 rounded-lg border ${
+                    ebnfProbe.accepted
+                      ? 'border-emerald-500/70 bg-emerald-50/50 dark:bg-emerald-950/25'
+                      : 'border-rose-500/70 bg-rose-50/50 dark:bg-rose-950/25'
+                  }`}
+                >
+                  <span className="font-semibold">Grammar B (Your EBNF):</span> {ebnfProbe.accepted ? 'ACCEPTED' : 'REJECTED'}
+                </div>
+              </div>
+            </div>
+
+            {fuzzResult && (
+              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3 text-xs">
+                <div className="font-semibold text-neutral-900 dark:text-neutral-100 tabular-nums">
+                  Fuzzer tested {fuzzResult.tested} candidate strings across Grammar A and Grammar B:
+                </div>
+                {fuzzResult.bnfOnly.length === 0 && fuzzResult.ebnfOnly.length === 0 ? (
+                  <div className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                    Zero counterexamples across {fuzzResult.tested} strings — Grammars match!
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="rounded-lg border border-amber-400/60 bg-amber-50/50 dark:bg-amber-950/20 p-3">
+                      <div className="font-semibold text-amber-800 dark:text-amber-300 mb-1">
+                        Accepted ONLY by Grammar A ({fuzzResult.bnfOnly.length})
+                      </div>
+                      <div className="font-mono">{fuzzResult.bnfOnly.join(', ') || 'None'}</div>
+                    </div>
+                    <div className="rounded-lg border border-rose-400/60 bg-rose-50/50 dark:bg-rose-950/20 p-3">
+                      <div className="font-semibold text-rose-800 dark:text-rose-300 mb-1">
+                        Accepted ONLY by Grammar B ({fuzzResult.ebnfOnly.length})
+                      </div>
+                      <div className="font-mono">{fuzzResult.ebnfOnly.join(', ') || 'None'}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
       )}
 
       {/* ==================================================================== */}
-      {/* LAB 4: ATTRIBUTE GRAMMAR SYMBOL TABLE & RULE POLICY WORKBENCH        */}
+      {/* LAB 3: PRECEDENCE, ASSOCIATIVITY & AMBIGUITY SOLVER                  */}
       {/* ==================================================================== */}
-      {activeLab === 'lab-attribute-grammar' && (
-        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Symbol Table Config */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                  1. Edit Symbol Table Declarations
-                </div>
-                {(['A', 'B', 'C'] as const).map((v) => (
-                  <div key={v} className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-sm font-bold text-neutral-900 dark:text-neutral-100">var {v} :</span>
-                    <div className="flex gap-1.5">
-                      {(['int', 'real'] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          onClick={() => {
-                            setSymTable((s) => ({ ...s, [v]: t }));
-                            onMarkLabComplete('lab-attribute-grammar');
-                          }}
-                          className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold ${
-                            symTable[v] === t
-                              ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
-                              : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#242528] text-neutral-600 dark:text-neutral-300'
-                          }`}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
-                  2. Build Assignment Expression &amp; Policy
-                </div>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                  {(['A', 'B', 'C'] as const).map((v) => (
+      {activeLab === 'lab-parse-tree' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {TREE_CHALLENGES.map((c, idx) => {
+                  const solved = solvedProblems.includes(c.id);
+                  return (
                     <button
-                      key={`lhs-${v}`}
+                      key={c.id}
                       type="button"
-                      onClick={() => setAttrLhs(v)}
-                      className={`px-2 py-1 rounded border ${
-                        attrLhs === v ? 'bg-emerald-700 text-white border-emerald-700' : 'border-neutral-300 dark:border-neutral-700'
+                      onClick={() => {
+                        setTreeChallengeIdx(idx);
+                        setExprInput(c.setupExpr);
+                        if (idx === 0) { setStratified(true); setMinusAssoc('right'); }
+                        if (idx === 1) { setStratified(true); setExpAssoc('left'); }
+                        if (idx === 2) { setStratified(true); }
+                        setTreeCheckMsg(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        treeChallengeIdx === idx
+                          ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                          : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] text-neutral-700 dark:text-neutral-200'
                       }`}
                     >
-                      {v}
+                      {solved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Trophy className="w-3.5 h-3.5" />}
+                      {c.title.split(':')[0]}
                     </button>
-                  ))}
-                  <span className="font-bold">=</span>
-                  <button
-                    type="button"
-                    onClick={() => setAttrOp1((o) => (o === 'A' ? 'B' : o === 'B' ? 'C' : 'A'))}
-                    className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] font-bold"
-                    title="Click to cycle operand 1"
-                  >
-                    {attrOp1} ({symTable[attrOp1]})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAttrOperator((op) => (op === '+' ? '*' : '+'))}
-                    className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] font-bold"
-                  >
-                    {attrOperator}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setAttrOp2((o) => (o === 'A' ? 'B' : o === 'B' ? 'C' : 'A'))}
-                    className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] font-bold"
-                    title="Click to cycle operand 2"
-                  >
-                    {attrOp2} ({symTable[attrOp2]})
-                  </button>
-                </div>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = activeTreeChallenge.check();
+                  setTreeCheckMsg(res);
+                  if (res.ok) markProblemSolved(activeTreeChallenge.id, 'lab-parse-tree');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5" /> Check Configuration
+              </button>
+            </div>
+            <div className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{activeTreeChallenge.title}</div>
+            <p className="text-xs text-neutral-700 dark:text-neutral-300">{activeTreeChallenge.prompt}</p>
+            {treeCheckMsg && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  treeCheckMsg.ok
+                    ? 'border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+                    : 'border-rose-400 bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                }`}
+              >
+                {treeCheckMsg.text}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+              <div className="lg:col-span-5">
+                <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-1.5">
+                  Arithmetic Expression (supports numbers for live eval, or symbols):
+                </label>
+                <input
+                  type="text"
+                  value={exprInput}
+                  onChange={(e) => {
+                    setExprInput(e.target.value);
+                    setTreeCheckMsg(null);
+                  }}
+                  placeholder="e.g. 10 - 4 - 2 or A + B * C ** D"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#111214] font-mono text-sm"
+                />
+              </div>
+              <div className="lg:col-span-7 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={() => setAllowWidening((w) => !w)}
-                  className={`w-full px-3 py-2 rounded-lg text-xs font-semibold text-left border transition-colors ${
-                    allowWidening
-                      ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
-                      : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] text-neutral-700 dark:text-neutral-300'
+                  onClick={() => setStratified((s) => !s)}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap ${
+                    stratified ? 'bg-emerald-700 text-white' : 'bg-amber-600 text-white'
                   }`}
                 >
-                  Semantic Rule Policy: {allowWidening ? 'Widening Allowed (int → real OK)' : 'Strict Sebesta Ex 3.6 (actual == expected)'}
+                  {stratified ? 'Grammar: Stratified (** > * > +)' : 'Grammar: Flat Ambiguous (<E> op <E>)'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!stratified}
+                  onClick={() => setMinusAssoc((a) => (a === 'left' ? 'right' : 'left'))}
+                  className="px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-semibold text-neutral-800 dark:text-neutral-200 disabled:opacity-40 whitespace-nowrap"
+                >
+                  +/- Assoc: {minusAssoc === 'left' ? 'Left-Recursive' : 'Right-Recursive'}
+                </button>
+                <button
+                  type="button"
+                  disabled={!stratified}
+                  onClick={() => setExpAssoc((a) => (a === 'right' ? 'left' : 'right'))}
+                  className="px-3 py-2 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-semibold text-neutral-800 dark:text-neutral-200 disabled:opacity-40 whitespace-nowrap"
+                >
+                  ** Assoc: {expAssoc === 'right' ? 'Right-Recursive' : 'Left-Recursive'}
                 </button>
               </div>
             </div>
 
-            {/* Right: Live Decorated Tree Output */}
-            <div className="lg:col-span-7 space-y-4">
-              <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-base font-bold text-neutral-900 dark:text-neutral-100">
-                    {attrLhs} = {attrOp1} {attrOperator} {attrOp2}
-                  </span>
-                  <span
-                    className={`px-3 py-1 rounded-lg font-mono text-xs font-bold ${
-                      attrPasses ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+            {exprTreesResult.error ? (
+              <div className="rounded-xl border border-rose-400 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 text-xs text-rose-900 dark:text-rose-200">
+                {exprTreesResult.error}
+              </div>
+            ) : (
+              <div className={`grid grid-cols-1 ${exprTreesResult.astTrees.length > 1 ? 'lg:grid-cols-2' : ''} gap-4`}>
+                {exprTreesResult.astTrees.map((item, i) => {
+                  const numVal = evaluateNumericAst(item.tree);
+                  return (
+                    <div key={i} className="space-y-2">
+                      <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-neutral-700 dark:text-neutral-300">{item.title}</span>
+                        <div className="flex items-center gap-2 font-mono">
+                          <code className="font-bold text-emerald-700 dark:text-emerald-400">{item.evaluated}</code>
+                          {numVal !== null && (
+                            <span className="px-2 py-0.5 rounded bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 font-bold tabular-nums">
+                              = {numVal}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <SvgDerivationTree tree={item.tree} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-neutral-100 dark:border-neutral-800">
+              <button
+                type="button"
+                onClick={() => setShowDanglingCompare((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline"
+              >
+                <ChevronDown className={`w-4 h-4 transition-transform ${showDanglingCompare ? 'rotate-180' : ''}`} />
+                {showDanglingCompare ? 'Hide Dangling-Else Trees' : 'Inspect Dangling-Else Parse Trees (`<matched>` vs `<unmatched>`)'}
+              </button>
+              {showDanglingCompare && (
+                <ConceptDiagram
+                  diagramId="dangling-else-trees"
+                  caption="Ambiguous vs. matched/unmatched resolution for `if c1 then if c2 then s1 else s2`."
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================================================================== */}
+      {/* LAB 4: ATTRIBUTE GRAMMAR SOLVER                                      */}
+      {/* ==================================================================== */}
+      {activeLab === 'lab-attribute-grammar' && (
+        <div className="space-y-5">
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {ATTR_CHALLENGES.map((c, idx) => {
+                  const solved = solvedProblems.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setAttrChallengeIdx(idx);
+                        setAttrLhs('A');
+                        setAttrOp1('B');
+                        setAttrOp2('C');
+                        if (idx === 0) {
+                          setSymTable({ A: 'int', B: 'real', C: 'int' });
+                          setAllowWidening(false);
+                        } else if (idx === 1) {
+                          setSymTable({ A: 'real', B: 'int', C: 'int' });
+                          setAllowWidening(false);
+                        } else {
+                          setSymTable({ A: 'real', B: 'int', C: 'int' });
+                          setAllowWidening(true);
+                        }
+                        setAttrCheckMsg(null);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        attrChallengeIdx === idx
+                          ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                          : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] text-neutral-700 dark:text-neutral-200'
+                      }`}
+                    >
+                      {solved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Trophy className="w-3.5 h-3.5" />}
+                      {c.title.split(':')[0]}
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const res = activeAttrChallenge.check();
+                  setAttrCheckMsg(res);
+                  if (res.ok) markProblemSolved(activeAttrChallenge.id, 'lab-attribute-grammar');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5" /> Verify Solution
+              </button>
+            </div>
+            <div className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{activeAttrChallenge.title}</div>
+            <p className="text-xs text-neutral-700 dark:text-neutral-300">{activeAttrChallenge.prompt}</p>
+            {attrCheckMsg && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  attrCheckMsg.ok
+                    ? 'border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+                    : 'border-rose-400 bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                }`}
+              >
+                {attrCheckMsg.text}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <div className="lg:col-span-5 space-y-4">
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    1. Edit Symbol Table Declarations
+                  </div>
+                  {(['A', 'B', 'C'] as const).map((v) => (
+                    <div key={v} className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-bold text-neutral-900 dark:text-neutral-100">var {v} :</span>
+                      <div className="flex gap-1.5">
+                        {(['int', 'real'] as const).map((t) => (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => {
+                              setSymTable((s) => ({ ...s, [v]: t }));
+                              setAttrCheckMsg(null);
+                            }}
+                            className={`px-3 py-1 rounded-lg font-mono text-xs font-semibold ${
+                              symTable[v] === t
+                                ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                                : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#242528] text-neutral-600 dark:text-neutral-300'
+                            }`}
+                          >
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-3">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    2. Expression &amp; Policy
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                    {(['A', 'B', 'C'] as const).map((v) => (
+                      <button
+                        key={`lhs-${v}`}
+                        type="button"
+                        onClick={() => setAttrLhs(v)}
+                        className={`px-2 py-1 rounded border ${
+                          attrLhs === v ? 'bg-emerald-700 text-white border-emerald-700' : 'border-neutral-300 dark:border-neutral-700'
+                        }`}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                    <span className="font-bold">=</span>
+                    <button
+                      type="button"
+                      onClick={() => setAttrOp1((o) => (o === 'A' ? 'B' : o === 'B' ? 'C' : 'A'))}
+                      className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] font-bold"
+                    >
+                      {attrOp1} ({symTable[attrOp1]})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttrOperator((op) => (op === '+' ? '*' : '+'))}
+                      className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] font-bold"
+                    >
+                      {attrOperator}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAttrOp2((o) => (o === 'A' ? 'B' : o === 'B' ? 'C' : 'A'))}
+                      className="px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] font-bold"
+                    >
+                      {attrOp2} ({symTable[attrOp2]})
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setAllowWidening((w) => !w)}
+                    className={`w-full px-3 py-2 rounded-lg text-xs font-semibold text-left border transition-colors ${
+                      allowWidening
+                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200'
+                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] text-neutral-700 dark:text-neutral-300'
                     }`}
                   >
-                    {attrPasses ? 'STATIC CHECK: PASS' : 'STATIC CHECK: TYPE ERROR'}
-                  </span>
+                    Semantic Rule Policy: {allowWidening ? 'Widening Allowed (int → real OK)' : 'Strict Sebesta Ex 3.6 (actual == expected)'}
+                  </button>
                 </div>
+              </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                  <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-3">
-                    <div className="text-neutral-500 dark:text-neutral-400">1. Intrinsic Lookups</div>
-                    <div className="font-mono mt-1 space-y-0.5 text-neutral-900 dark:text-neutral-100">
-                      <div>{'<var>[LHS].actual = '}{symTable[attrLhs]}</div>
-                      <div>{'<var>[2].actual = '}{symTable[attrOp1]}</div>
-                      <div>{'<var>[3].actual = '}{symTable[attrOp2]}</div>
-                    </div>
+              <div className="lg:col-span-7">
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-[#111214] p-4 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-base font-bold text-neutral-900 dark:text-neutral-100">
+                      {attrLhs} = {attrOp1} {attrOperator} {attrOp2}
+                    </span>
+                    <span
+                      className={`px-3 py-1 rounded-lg font-mono text-xs font-bold ${
+                        attrPasses ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                      }`}
+                    >
+                      {attrPasses ? 'STATIC CHECK: PASS' : 'STATIC CHECK: TYPE ERROR'}
+                    </span>
                   </div>
-                  <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-3">
-                    <div className="text-amber-800 dark:text-amber-300 font-semibold">2. Inherited Flow</div>
-                    <div className="font-mono mt-1 text-neutral-900 dark:text-neutral-100">
-                      {'<expr>.expected_type'}
-                      <div className="font-bold">← {expectedType}</div>
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20 p-3">
-                    <div className="text-emerald-800 dark:text-emerald-300 font-semibold">3. Synthesized Flow</div>
-                    <div className="font-mono mt-1 text-neutral-900 dark:text-neutral-100">
-                      {'<expr>.actual_type'}
-                      <div className="font-bold">= {actualType}</div>
-                    </div>
-                  </div>
-                </div>
 
-                <div className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
-                  <strong>Why:</strong> Rule 2 synthesizes <code className="font-mono">{actualType}</code> because{' '}
-                  {symTable[attrOp1] === 'int' && symTable[attrOp2] === 'int'
-                    ? 'both operands are int.'
-                    : 'at least one operand is real, widening the expression result to real.'}{' '}
-                  {attrPasses
-                    ? allowWidening && actualType !== expectedType
-                      ? 'Widening `int` result into `real` target passes under your widening policy.'
-                      : 'Matches expected LHS target type cleanly.'
-                    : expectedType === 'int' && actualType === 'real'
-                    ? 'Fails predicate: assigning a `real` expression into an `int` variable loses precision (illegal narrowing).'
-                    : 'Fails strict Sebesta equality (`int != real`): enable Widening Policy to allow `int` → `real`.'}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-3">
+                      <div className="text-neutral-500 dark:text-neutral-400">1. Intrinsic Lookups</div>
+                      <div className="font-mono mt-1 space-y-0.5 text-neutral-900 dark:text-neutral-100">
+                        <div>{'<var>[LHS] = '}{symTable[attrLhs]}</div>
+                        <div>{'<var>[2] = '}{symTable[attrOp1]}</div>
+                        <div>{'<var>[3] = '}{symTable[attrOp2]}</div>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/60 dark:bg-amber-950/20 p-3">
+                      <div className="text-amber-800 dark:text-amber-300 font-semibold">2. Inherited Flow</div>
+                      <div className="font-mono mt-1 text-neutral-900 dark:text-neutral-100">
+                        {'<expr>.expected'}
+                        <div className="font-bold">← {expectedType}</div>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20 p-3">
+                      <div className="text-emerald-800 dark:text-emerald-300 font-semibold">3. Synthesized Flow</div>
+                      <div className="font-mono mt-1 text-neutral-900 dark:text-neutral-100">
+                        {'<expr>.actual'}
+                        <div className="font-bold">= {actualType}</div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1007,10 +1584,78 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
       )}
 
       {/* ==================================================================== */}
-      {/* LAB 5: EDITABLE L1 / WHILE COMPILER, VM & M_BIN EVALUATOR            */}
+      {/* LAB 5: L1 CODING PROBLEMS, STACK VM & M_BIN                          */}
       {/* ==================================================================== */}
       {activeLab === 'lab-stack-bin' && (
         <div className="space-y-6">
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {L1_PROBLEMS.map((p, idx) => {
+                  const solved = solvedProblems.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setL1ProblemIdx(idx);
+                        setL1Code(p.starterCode);
+                        setL1InitMem(p.initMem);
+                        setVmStepIdx(0);
+                        setVmPlaying(false);
+                        setL1CheckMsg(null);
+                        setL1HintOpen(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        l1ProblemIdx === idx
+                          ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                          : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] text-neutral-700 dark:text-neutral-200'
+                      }`}
+                    >
+                      {solved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Trophy className="w-3.5 h-3.5" />}
+                      {p.title.split(':')[0]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setL1HintOpen((h) => !h)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] text-xs font-medium"
+                >
+                  <HelpCircle className="w-3.5 h-3.5" /> {l1HintOpen ? 'Hide Hint' : 'Hint'}
+                </button>
+                <button
+                  type="button"
+                  onClick={runL1ProblemCheck}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+                >
+                  <Play className="w-3.5 h-3.5" /> Run &amp; Grade Program
+                </button>
+              </div>
+            </div>
+            <div className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{activeL1Problem.title}</div>
+            <p className="text-xs text-neutral-700 dark:text-neutral-300">{activeL1Problem.prompt}</p>
+            {l1HintOpen && (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
+                <strong>Hint:</strong> {activeL1Problem.hint}
+              </div>
+            )}
+            {l1CheckMsg && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  l1CheckMsg.ok
+                    ? 'border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+                    : 'border-rose-400 bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                }`}
+              >
+                {l1CheckMsg.text}
+              </div>
+            )}
+          </div>
+
           <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 sm:p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-1.5">
@@ -1023,11 +1668,11 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                       setL1InitMem(pr.mem);
                       setVmStepIdx(0);
                       setVmPlaying(false);
-                      onMarkLabComplete('lab-stack-bin');
+                      setL1CheckMsg(null);
                     }}
                     className="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-medium text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#2f3034]"
                   >
-                    {pr.label}
+                    Preset: {pr.label}
                   </button>
                 ))}
               </div>
@@ -1051,10 +1696,9 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-              {/* Source Editor */}
               <div className="lg:col-span-4 space-y-2">
                 <label className="block text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                  L1 / While Source Program:
+                  L1 / While Program Editor:
                 </label>
                 <textarea
                   rows={8}
@@ -1063,7 +1707,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                     setL1Code(e.target.value);
                     setVmStepIdx(0);
                     setVmPlaying(false);
-                    onMarkLabComplete('lab-stack-bin');
+                    setL1CheckMsg(null);
                   }}
                   spellCheck={false}
                   className="w-full p-3.5 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs sm:text-sm text-neutral-900 dark:text-emerald-300"
@@ -1071,7 +1715,6 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                 {compiledVm.error && <div className="text-xs text-rose-500">{compiledVm.error}</div>}
               </div>
 
-              {/* Compiled Stack Machine Opcodes */}
               <div className="lg:col-span-4">
                 <div className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-2">
                   Compiled Operational Opcodes ({compiledVm.instructions.length})
@@ -1094,7 +1737,6 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                 </div>
               </div>
 
-              {/* Live Stack & Memory State */}
               <div className="lg:col-span-4 space-y-3">
                 {activeVmStep && (
                   <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-[#111214] p-4 space-y-3 font-mono text-xs text-neutral-100">
@@ -1105,7 +1747,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                       <span className="text-emerald-400">{activeVmStep.executedText}</span>
                     </div>
                     <div className="rounded-lg bg-[#1a1b1f] p-2.5 border border-neutral-800">
-                      <div className="text-[10px] text-neutral-400">OPERAND STACK (top on right)</div>
+                      <div className="text-[10px] text-neutral-400">OPERAND STACK</div>
                       <div className="mt-1 tabular-nums">[{activeVmStep.stack.join(', ') || 'empty'}]</div>
                     </div>
                     <div className="rounded-lg bg-[#1a1b1f] p-2.5 border border-neutral-800">
@@ -1136,7 +1778,6 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                     onClick={() => {
                       if (vmStepIdx >= vmTotalSteps - 1) setVmStepIdx(0);
                       setVmPlaying((p) => !p);
-                      onMarkLabComplete('lab-stack-bin');
                     }}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 text-xs font-semibold"
                   >
@@ -1163,7 +1804,6 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
             </div>
           </div>
 
-          {/* M_bin Live Trace */}
           <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1180,11 +1820,8 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
               <input
                 type="text"
                 value={binInput}
-                onChange={(e) => {
-                  setBinInput(e.target.value.replace(/[^01]/g, '').slice(0, 12));
-                  onMarkLabComplete('lab-stack-bin');
-                }}
-                placeholder="Type any binary string e.g. 10110"
+                onChange={(e) => setBinInput(e.target.value.replace(/[^01]/g, '').slice(0, 12))}
+                placeholder="Type binary bits e.g. 10101"
                 className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#111214] font-mono text-sm"
               />
               <button
@@ -1212,37 +1849,107 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
       )}
 
       {/* ==================================================================== */}
-      {/* LAB 6: SYMBOLIC WP CALCULATOR, CONCRETE PROBER & LOOP INVARIANT      */}
+      {/* LAB 6: WP PROBLEM SOLVER, COUNTEREXAMPLES & LOOP INVARIANT           */}
       {/* ==================================================================== */}
       {activeLab === 'lab-wp-hoare' && (
         <div className="space-y-6">
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-900/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                {WP_PROBLEMS.map((p, idx) => {
+                  const solved = solvedProblems.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => {
+                        setWpProblemIdx(idx);
+                        setWpProgram(p.program);
+                        setWpPost(p.post);
+                        setUserWpAnswer('');
+                        setWpSolveResult(null);
+                        setWpHintOpen(false);
+                        setShowSymbolicWork(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
+                        wpProblemIdx === idx
+                          ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                          : 'border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#1e1f23] text-neutral-700 dark:text-neutral-200'
+                      }`}
+                    >
+                      {solved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" /> : <Trophy className="w-3.5 h-3.5" />}
+                      {p.title.split(':')[0]}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setWpHintOpen((h) => !h)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#242528] text-xs font-medium"
+              >
+                <HelpCircle className="w-3.5 h-3.5" /> {wpHintOpen ? 'Hide Hint' : 'Hint'}
+              </button>
+            </div>
+
+            <div className="font-semibold text-sm text-neutral-900 dark:text-neutral-100">{activeWpProblem.title}</div>
+            <p className="text-xs text-neutral-700 dark:text-neutral-300">{activeWpProblem.prompt}</p>
+
+            {wpHintOpen && (
+              <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/25 px-3 py-2 text-xs text-amber-950 dark:text-amber-200">
+                <strong>Hint:</strong> {activeWpProblem.hint}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2">
+              <input
+                type="text"
+                value={userWpAnswer}
+                onChange={(e) => {
+                  setUserWpAnswer(e.target.value);
+                  setWpSolveResult(null);
+                }}
+                placeholder="Type your simplified WP inequality, e.g. x > 4"
+                className="flex-1 px-3.5 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-[#111214] font-mono text-sm"
+              />
+              <button
+                type="button"
+                onClick={checkUserWpSolution}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+              >
+                <Play className="w-3.5 h-3.5" /> Check My WP Answer
+              </button>
+            </div>
+
+            {wpSolveResult && (
+              <div
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  wpSolveResult.ok
+                    ? 'border-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
+                    : 'border-rose-400 bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                }`}
+              >
+                {wpSolveResult.text}
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             {/* Symbolic Backward Substitution Workbench */}
             <div className="lg:col-span-7 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-semibold text-neutral-900 dark:text-neutral-100">
-                  Symbolic Hoare Assignment Calculus
+                  Hoare Backward Substitution Sandbox
                 </h2>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { label: 'Seq 1', prog: 'x := x + 2;\ny := 3 * x', post: 'y > 12' },
-                    { label: 'Sebesta Ex', prog: 'a := 2 * (b - 1) - 1;\nb := b + 3', post: 'a > 0 && b > 4' },
-                    { label: 'Exam 3 Q9', prog: 'k := k + 1', post: 'k > 0' }
-                  ].map((pr) => (
-                    <button
-                      key={pr.label}
-                      type="button"
-                      onClick={() => {
-                        setWpProgram(pr.prog);
-                        setWpPost(pr.post);
-                        onMarkLabComplete('lab-wp-hoare');
-                      }}
-                      className="px-2.5 py-1 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-medium"
-                    >
-                      {pr.label}
-                    </button>
-                  ))}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowSymbolicWork((s) => !s)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-semibold"
+                >
+                  {showSymbolicWork ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {showSymbolicWork ? 'Hide Auto-WP Derivation' : 'Reveal Auto-WP Derivation'}
+                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1253,10 +1960,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                   <textarea
                     rows={3}
                     value={wpProgram}
-                    onChange={(e) => {
-                      setWpProgram(e.target.value);
-                      onMarkLabComplete('lab-wp-hoare');
-                    }}
+                    onChange={(e) => setWpProgram(e.target.value)}
                     spellCheck={false}
                     className="w-full p-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs text-neutral-900 dark:text-amber-300"
                   />
@@ -1268,23 +1972,18 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                   <textarea
                     rows={3}
                     value={wpPost}
-                    onChange={(e) => {
-                      setWpPost(e.target.value);
-                      onMarkLabComplete('lab-wp-hoare');
-                    }}
+                    onChange={(e) => setWpPost(e.target.value)}
                     spellCheck={false}
                     className="w-full p-3 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#111214] font-mono text-xs text-neutral-900 dark:text-emerald-300"
                   />
                 </div>
               </div>
 
-              {wpAnalysis.error ? (
-                <div className="text-xs text-rose-500">{wpAnalysis.error}</div>
-              ) : (
+              {showSymbolicWork && !wpAnalysis.error && (
                 <div className="space-y-2.5">
                   <div className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 text-xs">
                     <div className="font-semibold text-emerald-800 dark:text-emerald-300">
-                      Computed Weakest Precondition (Working Backward):
+                      Weakest Precondition (Working Backward):
                     </div>
                     <div className="font-mono text-sm font-bold text-neutral-900 dark:text-neutral-50 mt-1">
                       {'{ '}{wpAnalysis.finalWp}{' }'}
@@ -1295,7 +1994,6 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                       )}
                     </div>
                   </div>
-
                   {wpAnalysis.trace.map((step, i) => (
                     <div
                       key={i}
@@ -1311,16 +2009,17 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                   ))}
                 </div>
               )}
+              {wpAnalysis.error && <div className="text-xs text-rose-500">{wpAnalysis.error}</div>}
             </div>
 
             {/* Concrete Initial State Prober + Loop Invariant Tester */}
             <div className="lg:col-span-5 space-y-5">
               <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5 space-y-3">
                 <h3 className="font-display text-base font-semibold text-neutral-900 dark:text-neutral-100">
-                  Test Concrete Initial Values
+                  Test Concrete Boundary Inputs
                 </h3>
                 <p className="text-xs text-neutral-600 dark:text-neutral-400">
-                  Try boundary numbers (like <code>x = 2</code> vs <code>x = 3</code>) to see why strict preconditions reject edge cases!
+                  Plug in numbers right around your solved boundary to verify where `{wpPost}` passes vs. fails!
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {wpDetectedVars.map((v) => (
@@ -1347,14 +2046,13 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                 >
                   <div className="font-semibold">
                     {concreteRun.postHolds === true
-                      ? 'Postcondition HOLDS on this run'
+                      ? 'Postcondition HOLDS on this input'
                       : concreteRun.postHolds === false
-                      ? 'Postcondition FAILS on this run (Counterexample!)'
+                      ? 'Postcondition FAILS on this input (Counterexample!)'
                       : concreteRun.error ?? 'State executed'}
                   </div>
                   <div className="font-mono mt-1 tabular-nums">
-                    Final state:{' '}
-                    {wpDetectedVars.map((v) => `${v}=${concreteRun.finalVars[v] ?? 0}`).join(', ')}
+                    Final state: {wpDetectedVars.map((v) => `${v}=${concreteRun.finalVars[v] ?? 0}`).join(', ')}
                   </div>
                 </div>
               </div>
@@ -1423,14 +2121,14 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
             </div>
           </div>
 
-          {/* Collapsible Exam Proof Prompt Reference (preserves search anchor IDs) */}
+          {/* Written Proof & Diagram Prompts */}
           <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5">
             <button
               type="button"
               onClick={() => setShowProofRubrics((s) => !s)}
               className="w-full flex items-center justify-between text-sm font-semibold text-neutral-900 dark:text-neutral-100"
             >
-              <span>Written Proof &amp; Diagram Reference Prompts ({ESSAY_DIAGRAM_PROMPTS.length})</span>
+              <span>Written Proof &amp; Diagram Exam Problems ({ESSAY_DIAGRAM_PROMPTS.length})</span>
               <ChevronDown className={`w-4 h-4 transition-transform ${showProofRubrics ? 'rotate-180' : ''}`} />
             </button>
             {showProofRubrics && (
@@ -1456,7 +2154,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                         className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 text-xs font-semibold"
                       >
                         {openModel ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        {openModel ? 'Hide Reference Solution' : 'Inspect Reference Solution'}
+                        {openModel ? 'Hide Solution' : 'Check Model Proof'}
                       </button>
                       {openModel && (
                         <div className="mt-3 text-xs text-neutral-700 dark:text-neutral-300 whitespace-pre-line leading-relaxed border-t border-neutral-200 dark:border-neutral-800 pt-3">
