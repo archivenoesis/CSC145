@@ -71,6 +71,7 @@ export default function App() {
   const [pdfDocKey, setPdfDocKey] = useState<PdfDocumentKey>('book');
   const [pdfPage, setPdfPage] = useState<number>(22);
   const [pdfTitleHint, setPdfTitleHint] = useState<string | undefined>(undefined);
+  const [bookScope, setBookScope] = useState<'chapter' | 'all'>('chapter');
   const [bookCachedOffline, setBookCachedOffline] = useState<boolean>(false);
   const [preloadingBook, setPreloadingBook] = useState<boolean>(false);
 
@@ -173,10 +174,16 @@ export default function App() {
     }
   };
 
-  const handleOpenBookModal = (docKey: PdfDocumentKey, pageNumber: number, titleHint?: string) => {
+  const handleOpenBookModal = (
+    docKey: PdfDocumentKey,
+    pageNumber: number,
+    titleHint?: string,
+    scope: 'chapter' | 'all' = 'chapter'
+  ) => {
     setPdfDocKey(docKey);
     setPdfPage(pageNumber);
     setPdfTitleHint(titleHint);
+    setBookScope(scope);
     setBookModalOpen(true);
   };
 
@@ -312,7 +319,7 @@ export default function App() {
             bookCachedOffline={bookCachedOffline}
             preloadingBook={preloadingBook}
             onPreloadBook={handlePreloadBook}
-            onOpenEntireBook={() => handleOpenBookModal('book', 22, 'Sebesta 10th Ed. · Full Textbook')}
+            onOpenEntireBook={() => handleOpenBookModal('book', 22, 'Sebesta 10th Ed. · Full Textbook', 'all')}
             onNavigateTab={(tab, secId) => {
               setActiveTab(tab);
               if (tab === 'lesson') {
@@ -340,7 +347,7 @@ export default function App() {
             }}
             reviewedIds={reviewedIds}
             onToggleReviewed={handleToggleReviewed}
-            onOpenBookPdf={(page, hint) => handleOpenBookModal('book', page, hint)}
+            onOpenBookPdf={(page, hint) => handleOpenBookModal('book', page, hint, 'chapter')}
             bookCachedOffline={bookCachedOffline}
             focusedComparisonId={focusedComparisonId}
             onOpenComparison={handleOpenComparison}
@@ -392,11 +399,12 @@ export default function App() {
         </button>
       </div>
 
-      {/* Floating Textbook / Exam PDF Modal */}
+      {/* Floating Textbook PDF Modal */}
       <BookModal
         open={bookModalOpen}
         docKey={pdfDocKey}
         page={pdfPage}
+        initialScope={bookScope}
         titleHint={pdfTitleHint}
         onClose={() => setBookModalOpen(false)}
         onChangeDoc={(doc, initialPage) => {
