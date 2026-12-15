@@ -62,7 +62,7 @@ export default function App() {
     }
   });
 
-  const [selectedExamId, setSelectedExamId] = useState<ExamPickerId>('exam-2');
+  const [selectedExamId, setSelectedExamId] = useState<ExamPickerId>('exam-1');
   const [focusedQuestionNumber, setFocusedQuestionNumber] = useState<number | null>(null);
   const [focusedComparisonId, setFocusedComparisonId] = useState<string | null>(null);
 
@@ -367,7 +367,6 @@ export default function App() {
             onRecordBestScore={handleRecordBestScore}
             focusedQuestionNumber={focusedQuestionNumber}
             highlightAnchorId={highlightAnchorId}
-            onOpenExamPdf={(doc, page = 1, hint) => handleOpenBookModal(doc, page, hint)}
           />
         )}
       </main>

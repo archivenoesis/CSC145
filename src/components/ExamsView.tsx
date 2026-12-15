@@ -4,7 +4,6 @@ import {
   Clock,
   Eye,
   EyeOff,
-  FileText,
   KeyRound,
   RotateCcw,
   ShieldCheck,
@@ -14,9 +13,8 @@ import {
 import { PAST_EXAMS } from '../data/pastExams';
 import { CREATED_PRACTICE_MCQS } from '../data/practiceBank';
 import type { ChapterNumber, OptionLetter } from '../types';
-import type { PdfDocumentKey } from '../utils/pdfCache';
 
-export type ExamPickerId = 'exam-2' | 'exam-3' | 'created-exam';
+export type ExamPickerId = 'exam-1' | 'exam-2' | 'exam-3' | 'created-exam';
 
 interface ExamsViewProps {
   selectedExamId: ExamPickerId;
@@ -25,7 +23,6 @@ interface ExamsViewProps {
   onRecordBestScore: (examId: ExamPickerId, score: number) => void;
   focusedQuestionNumber?: number | null;
   highlightAnchorId?: string | null;
-  onOpenExamPdf: (docKey: PdfDocumentKey, page?: number, titleHint?: string) => void;
 }
 
 type ExamMode = 'study' | 'timed' | 'answer-key';
@@ -44,7 +41,6 @@ interface NormalizedQuestion {
   correctAnswer: OptionLetter;
   explanation: string;
   distractorNotes: Partial<Record<OptionLetter, string>>;
-  pageInPdf?: number;
 }
 
 export const ExamsView: React.FC<ExamsViewProps> = ({
@@ -53,8 +49,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   bestScores,
   onRecordBestScore,
   focusedQuestionNumber,
-  highlightAnchorId,
-  onOpenExamPdf
+  highlightAnchorId
 }) => {
   const [mode, setMode] = useState<ExamMode>('study');
   const [chapterFilter, setChapterFilter] = useState<'all' | ChapterNumber>('all');
@@ -69,7 +64,10 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
   const [timerRunning, setTimerRunning] = useState(false);
 
   const pastPaper = useMemo(
-    () => (selectedExamId === 'exam-2' || selectedExamId === 'exam-3' ? PAST_EXAMS.find((e) => e.id === selectedExamId) : undefined),
+    () =>
+      selectedExamId === 'exam-1' || selectedExamId === 'exam-2' || selectedExamId === 'exam-3'
+        ? PAST_EXAMS.find((e) => e.id === selectedExamId)
+        : undefined,
     [selectedExamId]
   );
 
@@ -127,8 +125,7 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
       options: q.options,
       correctAnswer: q.correctAnswer,
       explanation: q.explanation,
-      distractorNotes: q.distractorNotes,
-      pageInPdf: q.pageInPdf
+      distractorNotes: q.distractorNotes
     }));
   }, [selectedExamId, pastPaper]);
 
@@ -211,24 +208,34 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
     return normalizedQuestions.filter((q) => currentTimedMap[q.number] !== q.correctAnswer);
   }, [normalizedQuestions, isTimedDone, timedFilterMissed, currentTimedMap]);
 
-  const pickerCards: { id: ExamPickerId; label: string; sub: string; meta: string }[] = [
+  const pickerCards: { id: ExamPickerId; label: string; sub: string; meta: string; total: number }[] = [
+    {
+      id: 'exam-1',
+      label: 'Past Exam 1 · Oct 20, 2026',
+      sub: 'Official Questionnaire DN0 (1-to-1)',
+      meta: '100 Questions · Ch. 1–2',
+      total: 100
+    },
     {
       id: 'exam-2',
-      label: 'Past Exam · Nov 26, 2026',
+      label: 'Past Exam 2 · Nov 26, 2026',
       sub: 'Official Questionnaire No. 00 (1-to-1)',
-      meta: '75 Questions · Ch. 1–3'
+      meta: '75 Questions · Ch. 1–3',
+      total: 75
     },
     {
       id: 'exam-3',
-      label: 'Past Exam · Dec 18, 2025',
+      label: 'Past Exam 3 · Dec 18, 2025',
       sub: 'Official Questionnaire No. 00 (1-to-1)',
-      meta: '50 Questions · Ch. 1–3'
+      meta: '50 Questions · Ch. 1–3',
+      total: 50
     },
     {
       id: 'created-exam',
       label: 'Created Mock Exam · Chapters 1–3',
       sub: 'Styled After Past Exams · Balanced Choices',
-      meta: '25 Questions · 40 min'
+      meta: '25 Questions · 40 min',
+      total: 25
     }
   ];
 
@@ -258,22 +265,6 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
             </p>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2 max-w-3xl">{examMeta.description}</p>
           </div>
-
-          {examMeta.isOfficialPast && (
-            <button
-              type="button"
-              onClick={() =>
-                onOpenExamPdf(
-                  selectedExamId === 'exam-2' ? 'exam2' : 'exam3',
-                  1,
-                  examMeta.title
-                )
-              }
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-[#242528] text-xs font-semibold text-neutral-900 dark:text-neutral-100 hover:bg-neutral-100 dark:hover:bg-[#2f3034] whitespace-nowrap"
-            >
-              <FileText className="w-4 h-4" /> View Original Exam PDF
-            </button>
-          )}
         </div>
 
         {/* Exam Picker Below Header */}
@@ -281,11 +272,11 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
           <div className="text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
             Select Exam Paper
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
             {pickerCards.map((card) => {
               const active = selectedExamId === card.id;
               const best = bestScores[card.id];
-              const total = card.id === 'exam-2' ? 75 : card.id === 'exam-3' ? 50 : 25;
+              const total = card.total;
               return (
                 <button
                   key={card.id}
@@ -417,21 +408,6 @@ export const ExamsView: React.FC<ExamsViewProps> = ({
                     <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400 tabular-nums">
                       Question {q.number} · [1 pt] · {q.topicTag} · Ch. {q.chapterRef}
                     </span>
-                    {q.pageInPdf && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenExamPdf(
-                            selectedExamId === 'exam-2' ? 'exam2' : 'exam3',
-                            q.pageInPdf,
-                            `${examMeta.title} — Q${q.number}`
-                          )
-                        }
-                        className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 hover:underline whitespace-nowrap"
-                      >
-                        PDF p.{q.pageInPdf}
-                      </button>
-                    )}
                   </div>
 
                   <p className="text-sm sm:text-[15px] font-medium text-neutral-900 dark:text-neutral-100 leading-relaxed">

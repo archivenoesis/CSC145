@@ -528,23 +528,20 @@ export const BookModal: React.FC<BookModalProps> = ({
         {/* Document & Chapter Jump Bar */}
         <div className="px-4 py-2 border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5">
-            {(Object.keys(PDF_DOCS) as PdfDocumentKey[]).map((key) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => {
-                  lastSelfReportedPageRef.current = null;
-                  onChangeDoc(key, PDF_DOCS[key].defaultPage);
-                }}
-                className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                  docKey === key
-                    ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
-                    : 'bg-neutral-100 dark:bg-[#28292c] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-[#343539]'
-                }`}
-              >
-                {key === 'book' ? 'Entire Textbook' : key === 'exam2' ? 'Exam 2 PDF' : 'Exam 3 PDF'}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => {
+                lastSelfReportedPageRef.current = null;
+                onChangeDoc('book', PDF_DOCS.book.defaultPage);
+              }}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                docKey === 'book'
+                  ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950'
+                  : 'bg-neutral-100 dark:bg-[#28292c] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-[#343539]'
+              }`}
+            >
+              Entire Textbook
+            </button>
 
             {docKey === 'book' && (
               <>

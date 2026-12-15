@@ -101,7 +101,7 @@ export function buildSearchIndex(): SearchResultItem[] {
       items.push({
         id: `past-${exam.id}-${q.number}`,
         kind: 'past-exam',
-        title: `${exam.id === 'exam-2' ? 'Exam 2' : 'Exam 3'} Q${q.number}: ${q.question}`,
+        title: `${exam.id === 'exam-1' ? 'Exam 1' : exam.id === 'exam-2' ? 'Exam 2' : 'Exam 3'} Q${q.number}: ${q.question}`,
         subtitle: `Official Past Exam (${exam.dateLabel}) · Answer: ${q.correctAnswer} · ${q.topicTag}`,
         snippet: `${q.options[q.correctAnswer]} — ${q.explanation}`,
         targetTab: 'exams',

@@ -3,7 +3,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-export type PdfDocumentKey = 'book' | 'exam2' | 'exam3';
+export type PdfDocumentKey = 'book' | 'exam1' | 'exam2' | 'exam3';
 
 export const PDF_DOCS: Record<PdfDocumentKey, { label: string; path: string; defaultPage: number; note: string }> = {
   book: {
@@ -11,6 +11,12 @@ export const PDF_DOCS: Record<PdfDocumentKey, { label: string; path: string; def
     path: './assets/aistudio/Book_10th_Ed_f54a1d29.pdf',
     defaultPage: 22,
     note: 'Book p. 1 = PDF p. 22 · Full 816-page PDF (Ch. 1: PDF 22–55 · Ch. 2: PDF 56–132 · Ch. 3: PDF 134–187)'
+  },
+  exam1: {
+    label: 'Official Past Exam 1 — Oct 20, 2026',
+    path: './assets/aistudio/csc145-exam-1-2026-2027-1_d96c8c2f.pdf',
+    defaultPage: 1,
+    note: '100 Questions · 16 Pages (Original Questionnaire DN0 PDF)'
   },
   exam2: {
     label: 'Official Past Exam — Nov 26, 2026',

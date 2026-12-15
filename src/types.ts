@@ -139,7 +139,7 @@ export interface PastExamQuestion {
 }
 
 export interface PastExamPaper {
-  id: 'exam-2' | 'exam-3';
+  id: 'exam-1' | 'exam-2' | 'exam-3';
   title: string;
   course: string;
   dateLabel: string;
@@ -188,6 +188,6 @@ export interface SearchResultItem {
   sectionId?: string;
   anchorId?: string;
   comparisonId?: string;
-  examId?: 'exam-2' | 'exam-3';
+  examId?: 'exam-1' | 'exam-2' | 'exam-3';
   questionNumber?: number;
 }

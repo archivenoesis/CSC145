@@ -43,6 +43,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const completedLabs = labCompletedIds.length;
   const labPct = Math.round((completedLabs / totalLabs) * 100);
 
+  const exam1Best = examBestScores['exam-1'];
   const exam2Best = examBestScores['exam-2'];
   const exam3Best = examBestScores['exam-3'];
   const createdBest = examBestScores['created-exam'];
@@ -135,6 +136,12 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-[#1a1a1c] p-5">
           <div className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Past Exams Best</div>
           <div className="mt-2 space-y-1 text-xs text-neutral-700 dark:text-neutral-300 tabular-nums">
+            <div className="flex justify-between">
+              <span>Oct 20, 2026 (100 Qs):</span>
+              <span className="font-bold text-neutral-900 dark:text-neutral-50">
+                {exam1Best !== undefined ? `${exam1Best}/100` : 'Not taken'}
+              </span>
+            </div>
             <div className="flex justify-between">
               <span>Nov 26, 2026 (75 Qs):</span>
               <span className="font-bold text-neutral-900 dark:text-neutral-50">
@@ -268,10 +275,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <FileCheck2 className="w-3.5 h-3.5" /> Exam Center
           </div>
           <div className="text-base font-semibold text-neutral-900 dark:text-neutral-50 mt-1">
-            2 Past Exams + Mock
+            3 Past Exams + Mock
           </div>
           <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
-            Switch between official Nov 2026 / Dec 2025 PDFs and our balanced 25-Q mock exam.
+            Switch between official Oct 2026 / Nov 2026 / Dec 2025 past exams and our balanced 25-Q mock exam.
           </p>
         </button>
       </div>
