@@ -146,6 +146,33 @@ const CFG_PROBLEMS: CfgProblem[] = [
     hint: 'Notice `(<P>)` alone rejects `()()`. Add concatenation `<P><P>`: `<P> ::= (<P>)<P> | e`.',
     acceptTests: ['', '()', '(())', '()()', '(()())'],
     rejectTests: ['(', ')', ')(', '(()', '())']
+  },
+  {
+    id: 'cfg-p4',
+    title: 'Problem 4: Binary Palindromes (Exam 3 Q7)',
+    prompt: 'Write a BNF grammar over {0, 1} generating ALL strings that read the same forward and backward (including e, 0, and 1).',
+    starterGrammar: `<P> ::= 0<P>0 | e`,
+    hint: 'Include both base cases `0 | 1 | e` and both symmetric wrappers `0<P>0 | 1<P>1`.',
+    acceptTests: ['', '0', '1', '00', '101', '0110'],
+    rejectTests: ['01', '10', '001', '0100', '110']
+  },
+  {
+    id: 'cfg-p5',
+    title: 'Problem 5: Binary Non-Palindromes (Exam 3 Q5)',
+    prompt: 'Write a BNF grammar over {0, 1} accepting ONLY strings that are NOT palindromes. Hint: define <A> ::= 0<A> | 1<A> | e.',
+    starterGrammar: `<N> ::= 0<A>1 | 1<A>0\n<A> ::= 0<A> | 1<A> | e`,
+    hint: 'A non-palindrome either mismatches at the outer ends (`0<A>1 | 1<A>0`) OR matches outer ends around an inner non-palindrome (`0<N>0 | 1<N>1`).',
+    acceptTests: ['01', '10', '0010', '01101'],
+    rejectTests: ['', '0', '1', '00', '101', '0110']
+  },
+  {
+    id: 'cfg-p6',
+    title: 'Problem 6: Pattern 0^n 1^(2n)',
+    prompt: 'Write a BNF grammar accepting n zeros followed by 2n ones (twice as many 1s as 0s), including e.',
+    starterGrammar: `<S> ::= 0<S>1 | e`,
+    hint: 'Every time you prepend one `0`, append two `1`s on the right: `<S> ::= 0<S>11 | e`.',
+    acceptTests: ['', '011', '001111'],
+    rejectTests: ['0', '1', '01', '0011', '0111']
   }
 ];
 
@@ -190,6 +217,36 @@ const EBNF_PROBLEMS: EbnfProblem[] = [
     hint: 'Wrap the optional tail in brackets: `<I> ::= if b then s [else s]`.',
     acceptTests: ['if b then s', 'if b then s else s'],
     rejectTests: ['if b then', 'else s', 'if b then s else s else s']
+  },
+  {
+    id: 'ebnf-p4',
+    title: 'Problem 4: Comma-Separated List',
+    prompt: 'Write an EBNF rule for one or more `a` items separated by commas (no leading or trailing comma).',
+    targetBnf: `<L> ::= <L> , a | a`,
+    starterEbnf: `<L> ::= {a ,}`,
+    hint: 'Put the required leading `a` outside braces: `<L> ::= a {, a}`.',
+    acceptTests: ['a', 'a,a', 'a,a,a'],
+    rejectTests: ['', ',a', 'a,', 'aa', 'a,,a']
+  },
+  {
+    id: 'ebnf-p5',
+    title: 'Problem 5: Signed Binary Literal',
+    prompt: 'Write an EBNF rule for an OPTIONAL `+` or `-` followed by ONE OR MORE binary digits (`0` or `1`).',
+    targetBnf: `<B> ::= + <D> | - <D> | <D>\n<D> ::= 0<D> | 1<D> | 0 | 1`,
+    starterEbnf: `<B> ::= [+|-]{0|1}`,
+    hint: 'Your starter allows empty digits! Require at least one digit: `<B> ::= [+|-](0|1){0|1}`.',
+    acceptTests: ['0', '1', '+1', '-101', '0110'],
+    rejectTests: ['', '+', '-', '0+1', '1-0']
+  },
+  {
+    id: 'ebnf-p6',
+    title: 'Problem 6: Interleaved a/b Strings',
+    prompt: 'Write an EBNF rule accepting ANY sequence of `a` and `b` in any order (including empty string e).',
+    targetBnf: `<S> ::= a <S> | b <S> | e`,
+    starterEbnf: `<S> ::= {a}{b}`,
+    hint: 'Put `a | b` INSIDE a single pair of repetition braces: `<S> ::= {a | b}`.',
+    acceptTests: ['', 'a', 'b', 'aba', 'babab'],
+    rejectTests: ['c', 'ac', 'ba1']
   }
 ];
 
@@ -239,6 +296,42 @@ const L1_PROBLEMS: L1Problem[] = [
       ok: m.z === 11,
       detail: m.z === 11 ? 'Correct! z stores max(3, 11) = 11.' : `Got z=${m.z} (expected z=11).`
     })
+  },
+  {
+    id: 'l1-p4',
+    title: 'Problem 4: Factorial (4! = 24) via Repeat-Until',
+    prompt: 'Starting with x = 1, y = 4, s = 1, write a `repeat ... until ...` loop computing 4! = 24 into `s`.',
+    starterCode: `repeat\n  s := s * x;\n  x := x + 1\nuntil x > 1`,
+    initMem: { x: 1, y: 4, z: 0, s: 1 },
+    hint: 'Stop once `x > y` (`until x > y`). With `x=1..4`, `s` becomes `1*1*2*3*4 = 24`.',
+    verify: (m) => ({
+      ok: m.s === 24,
+      detail: m.s === 24 ? 'Correct! repeat-until computed 4! = 24.' : `Got s=${m.s} (expected s=24).`
+    })
+  },
+  {
+    id: 'l1-p5',
+    title: 'Problem 5: Integer Quotient & Remainder (do-while)',
+    prompt: 'Starting with x = 10, y = 3, s = 0, repeatedly subtract `y` from `x` and increment `s` using `do ... while ...` until `x < y` (so final x = 1, s = 3).',
+    starterCode: `do\n  x := x - y\nwhile x >= y`,
+    initMem: { x: 10, y: 3, z: 0, s: 0 },
+    hint: 'Add `s := s + 1;` inside the `do ... while x >= y` body.',
+    verify: (m) => ({
+      ok: m.x === 1 && m.s === 3,
+      detail: m.x === 1 && m.s === 3 ? 'Verified! 10 / 3 gives quotient s=3, remainder x=1.' : `Got x=${m.x}, s=${m.s} (expected x=1, s=3).`
+    })
+  },
+  {
+    id: 'l1-p6',
+    title: 'Problem 6: Absolute Difference |x - y| into z',
+    prompt: 'Starting with x = 4, y = 15, write an `if ... then ... else ... end` block that stores `|x - y|` = 11 in `z`.',
+    starterCode: `if x >= y then\n  z := 0\nelse\n  z := 0\nend`,
+    initMem: { x: 4, y: 15, z: 0, s: 0 },
+    hint: 'If `x >= y` then `z := x - y` else `z := y - x`.',
+    verify: (m) => ({
+      ok: m.z === 11,
+      detail: m.z === 11 ? 'Correct! |4 - 15| = 11.' : `Got z=${m.z} (expected z=11).`
+    })
   }
 ];
 
@@ -279,6 +372,33 @@ const WP_PROBLEMS: WpProblem[] = [
     post: 'k <= 4',
     expectedWp: 'k >= 3',
     hint: 'Substitute: `10 - 2k <= 4` → `-2k <= -6` → divide by `-2` and FLIP `<=` to `>=` → `k >= 3`.',
+  },
+  {
+    id: 'wp-p4',
+    title: 'Problem 4: Exam 3 Q11 Exact (`sum := 2 * x + 1`)',
+    prompt: 'Find the weakest precondition for `sum := 2 * x + 1` with postcondition `{sum > 1}`.',
+    program: 'sum := 2 * x + 1',
+    post: 'sum > 1',
+    expectedWp: 'x > 0',
+    hint: 'Replace `sum` with `2 * x + 1`: `2 * x + 1 > 1` → `2 * x > 0` → `x > 0`.',
+  },
+  {
+    id: 'wp-p5',
+    title: 'Problem 5: Exam 3 Q9 Precondition (`k := k + 1`)',
+    prompt: 'Find the exact mathematical weakest precondition for `k := k + 1` given `{k > 0}`.',
+    program: 'k := k + 1',
+    post: 'k > 0',
+    expectedWp: 'k > -1',
+    hint: 'Substitute `k + 1` for `k` in `k > 0` → `k + 1 > 0` → `k > -1` (note: on integers, `k >= 0` is equivalent!).',
+  },
+  {
+    id: 'wp-p6',
+    title: 'Problem 6: Reverse-Sequence Substitution',
+    prompt: 'Work backward through `y := x + 4; z := 3 * y` to guarantee `{z <= 18}`.',
+    program: 'y := x + 4;\nz := 3 * y',
+    post: 'z <= 18',
+    expectedWp: 'x <= 2',
+    hint: 'First: `3 * y <= 18` (`y <= 6`). Next: `x + 4 <= 6` → `x <= 2`.',
   }
 ];
 
@@ -555,6 +675,42 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
         exprTreesResult.astTrees.length >= 2
           ? { ok: true, text: `Solved! Produced ${exprTreesResult.astTrees.length} distinct parse trees for "${exprInput}"—proving ambiguity.` }
           : { ok: false, text: 'Switch Grammar to "Flat Ambiguous (<E> op <E>)" with an expression containing 2+ operators.' }
+    },
+    {
+      id: 'tree-p4',
+      title: 'Problem 4: Left-Associative Exponentiation',
+      prompt: 'Configure the grammar so `2 ** 3 ** 2` evaluates left-associatively as `(2 ** 3) ** 2 = 64`.',
+      setupExpr: '2 ** 3 ** 2',
+      check: () => {
+        const val = exprTreesResult.astTrees[0] ? evaluateNumericAst(exprTreesResult.astTrees[0].tree) : null;
+        return stratified && exprInput.replace(/\s+/g, '') === '2**3**2' && val === 64
+          ? { ok: true, text: 'Solved! Left-recursive `**` evaluates `(2 ** 3) ** 2 = 64`.' }
+          : { ok: false, text: `Currently yields ${val ?? 'none'}. Set Grammar Stratified and ** Assoc to Left-Recursive.` };
+      }
+    },
+    {
+      id: 'tree-p5',
+      title: 'Problem 5: Precedence (* Before +)',
+      prompt: 'Verify that `2 + 3 * 4` produces a single unambiguous tree evaluating to `14` (multiplication lower in tree than addition).',
+      setupExpr: '2 + 3 * 4',
+      check: () => {
+        const val = exprTreesResult.astTrees[0] ? evaluateNumericAst(exprTreesResult.astTrees[0].tree) : null;
+        return stratified && exprTreesResult.astTrees.length === 1 && exprInput.replace(/\s+/g, '') === '2+3*4' && val === 14
+          ? { ok: true, text: 'Solved! Stratified grammar places `*` deeper than `+` → `2 + (3 * 4) = 14`.' }
+          : { ok: false, text: 'Keep Stratified grammar enabled with `2 + 3 * 4`.' };
+      }
+    },
+    {
+      id: 'tree-p6',
+      title: 'Problem 6: APL-Style Right-Assoc Subtraction',
+      prompt: 'Reconfigure `+ / -` associativity so `10 - 4 - 2` evaluates right-to-left as `10 - (4 - 2) = 8`.',
+      setupExpr: '10 - 4 - 2',
+      check: () => {
+        const val = exprTreesResult.astTrees[0] ? evaluateNumericAst(exprTreesResult.astTrees[0].tree) : null;
+        return stratified && exprInput.replace(/\s+/g, '') === '10-4-2' && val === 8
+          ? { ok: true, text: 'Solved! Right-recursive subtraction evaluates `10 - (4 - 2) = 8`.' }
+          : { ok: false, text: `Currently yields ${val ?? 'none'}. Set Grammar Stratified and +/- Assoc to Right-Recursive.` };
+      }
     }
   ];
 
@@ -601,6 +757,33 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
         allowWidening && !attrPasses && expectedType === 'int' && actualType === 'real'
           ? { ok: true, text: 'Solved! Even with widening enabled, assigning a `real` expression to an `int` target is rejected.' }
           : { ok: false, text: 'Turn Widening ON, make LHS `int`, and make at least one RHS operand `real`.' }
+    },
+    {
+      id: 'attr-p4',
+      title: 'Problem 4: Strict Integer-Only Assignment (C = A * B)',
+      prompt: 'Build `C = A * B` where every variable is `int` so strict Sebesta equality passes with `actual_type = int`.',
+      check: () =>
+        attrLhs === 'C' && attrOp1 === 'A' && attrOp2 === 'B' && attrOperator === '*' && symTable.A === 'int' && symTable.B === 'int' && symTable.C === 'int' && !allowWidening && attrPasses
+          ? { ok: true, text: 'Solved! All operands and target are `int`, satisfying strict equality.' }
+          : { ok: false, text: 'Set expression to `C = A * B`, declare A, B, C as `int`, and keep Strict mode.' }
+    },
+    {
+      id: 'attr-p5',
+      title: 'Problem 5: Mixed-Mode Real Synthesis (A = A + B)',
+      prompt: 'Make `A` and `B` have DIFFERENT types on `A = A + B` while still passing Strict Sebesta equality (`actual == expected`).',
+      check: () =>
+        attrLhs === 'A' && attrOp1 === 'A' && attrOp2 === 'B' && symTable.A === 'real' && symTable.B === 'int' && !allowWidening && attrPasses
+          ? { ok: true, text: 'Solved! With `A: real` and `B: int`, `A + B` synthesizes `real`, matching `expected = real`.' }
+          : { ok: false, text: 'Set `A = A + B` with `A` and `B` having opposite types in Strict mode so static check PASSES.' }
+    },
+    {
+      id: 'attr-p6',
+      title: 'Problem 6: Self-Updating Real Accumulator (B = B + C)',
+      prompt: 'Configure `B = B + C` with `B: real` and `C: int` under Strict mode and verify static check passes.',
+      check: () =>
+        attrLhs === 'B' && attrOp1 === 'B' && attrOp2 === 'C' && symTable.B === 'real' && symTable.C === 'int' && !allowWidening && attrPasses
+          ? { ok: true, text: 'Solved! `B: real` + `C: int` synthesizes `real`, matching `B: real`.' }
+          : { ok: false, text: 'Set LHS `B`, RHS `B + C`, `B: real`, `C: int`, Strict mode.' }
     }
   ];
 
@@ -741,7 +924,7 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
           <div>
             <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
               <FlaskConical className="w-4 h-4" /> Problem-Solving Laboratory ·{' '}
-              <span className="tabular-nums">{solvedProblems.length}/18 Problems Solved</span> ·{' '}
+              <span className="tabular-nums">{solvedProblems.length}/36 Problems Solved</span> ·{' '}
               <span className="tabular-nums">{completedLabIds.length}/6 Labs</span>
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold text-neutral-900 dark:text-neutral-50 mt-1">
@@ -1245,6 +1428,9 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                         if (idx === 0) { setStratified(true); setMinusAssoc('right'); }
                         if (idx === 1) { setStratified(true); setExpAssoc('left'); }
                         if (idx === 2) { setStratified(true); }
+                        if (idx === 3) { setStratified(true); setExpAssoc('right'); }
+                        if (idx === 4) { setStratified(false); }
+                        if (idx === 5) { setStratified(true); setMinusAssoc('left'); }
                         setTreeCheckMsg(null);
                       }}
                       className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap ${
@@ -1396,18 +1582,30 @@ export const LaboratoryView: React.FC<LaboratoryViewProps> = ({
                       type="button"
                       onClick={() => {
                         setAttrChallengeIdx(idx);
-                        setAttrLhs('A');
-                        setAttrOp1('B');
-                        setAttrOp2('C');
                         if (idx === 0) {
+                          setAttrLhs('A'); setAttrOp1('B'); setAttrOp2('C'); setAttrOperator('+');
                           setSymTable({ A: 'int', B: 'real', C: 'int' });
                           setAllowWidening(false);
                         } else if (idx === 1) {
+                          setAttrLhs('A'); setAttrOp1('B'); setAttrOp2('C'); setAttrOperator('+');
                           setSymTable({ A: 'real', B: 'int', C: 'int' });
                           setAllowWidening(false);
-                        } else {
+                        } else if (idx === 2) {
+                          setAttrLhs('A'); setAttrOp1('B'); setAttrOp2('C'); setAttrOperator('*');
                           setSymTable({ A: 'real', B: 'int', C: 'int' });
                           setAllowWidening(true);
+                        } else if (idx === 3) {
+                          setAttrLhs('C'); setAttrOp1('A'); setAttrOp2('B'); setAttrOperator('+');
+                          setSymTable({ A: 'real', B: 'int', C: 'int' });
+                          setAllowWidening(true);
+                        } else if (idx === 4) {
+                          setAttrLhs('A'); setAttrOp1('A'); setAttrOp2('B'); setAttrOperator('+');
+                          setSymTable({ A: 'int', B: 'int', C: 'int' });
+                          setAllowWidening(false);
+                        } else {
+                          setAttrLhs('B'); setAttrOp1('A'); setAttrOp2('C'); setAttrOperator('+');
+                          setSymTable({ A: 'int', B: 'int', C: 'int' });
+                          setAllowWidening(false);
                         }
                         setAttrCheckMsg(null);
                       }}

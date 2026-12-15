@@ -1,6 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type * as pdfjsLib from 'pdfjs-dist';
-import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Download, X, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  BookOpen,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  X,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react';
 import { getCachedPdfDocument, PDF_DOCS, type PdfDocumentKey } from '../utils/pdfCache';
 
 interface BookModalProps {
@@ -13,6 +23,25 @@ interface BookModalProps {
   onChangePage: (page: number) => void;
   onBookCached?: () => void;
 }
+
+const BOOK_CHAPTERS_INDEX = [
+  { ch: 1, title: 'Ch. 1: Preliminaries', bookPage: 1, pdfPage: 22 },
+  { ch: 2, title: 'Ch. 2: Evolution of Major Languages', bookPage: 35, pdfPage: 56 },
+  { ch: 3, title: 'Ch. 3: Describing Syntax & Semantics', bookPage: 113, pdfPage: 134 },
+  { ch: 4, title: 'Ch. 4: Lexical & Syntax Analysis', bookPage: 167, pdfPage: 188 },
+  { ch: 5, title: 'Ch. 5: Names, Bindings, and Scopes', bookPage: 203, pdfPage: 224 },
+  { ch: 6, title: 'Ch. 6: Data Types', bookPage: 243, pdfPage: 264 },
+  { ch: 7, title: 'Ch. 7: Expressions & Assignment', bookPage: 317, pdfPage: 338 },
+  { ch: 8, title: 'Ch. 8: Statement-Level Control', bookPage: 347, pdfPage: 368 },
+  { ch: 9, title: 'Ch. 9: Subprograms', bookPage: 387, pdfPage: 408 },
+  { ch: 10, title: 'Ch. 10: Implementing Subprograms', bookPage: 441, pdfPage: 462 },
+  { ch: 11, title: 'Ch. 11: Abstract Data Types', bookPage: 473, pdfPage: 494 },
+  { ch: 12, title: 'Ch. 12: Object-Oriented Programming', bookPage: 523, pdfPage: 544 },
+  { ch: 13, title: 'Ch. 13: Concurrency', bookPage: 575, pdfPage: 596 },
+  { ch: 14, title: 'Ch. 14: Exception & Event Handling', bookPage: 629, pdfPage: 650 },
+  { ch: 15, title: 'Ch. 15: Functional Programming', bookPage: 671, pdfPage: 692 },
+  { ch: 16, title: 'Ch. 16: Logic Programming', bookPage: 727, pdfPage: 748 }
+];
 
 interface PdfPageSlotProps {
   pdf: pdfjsLib.PDFDocumentProxy;
@@ -38,7 +67,7 @@ const PdfPageSlot: React.FC<PdfPageSlotProps> = React.memo(
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const renderTaskRef = useRef<pdfjsLib.RenderTask | null>(null);
     const [pageDims, setPageDims] = useState<{ w: number; h: number } | null>(null);
-    const [rendered, setRendered] = useState(false);
+    const [hasBitmap, setHasBitmap] = useState(false);
 
     const estBaseWidth = 612;
     const estBaseHeight = Math.round(estBaseWidth * defaultRatio);
@@ -49,53 +78,73 @@ const PdfPageSlot: React.FC<PdfPageSlotProps> = React.memo(
       scale
     );
 
+    const slotRefCallback = useCallback(
+      (el: HTMLDivElement | null) => {
+        registerSlotRef(pageNumber, el);
+      },
+      [pageNumber, registerSlotRef]
+    );
+
     useEffect(() => {
       if (!isNearViewport) {
-        setRendered(false);
+        setHasBitmap(false);
         return;
       }
 
       let cancelled = false;
-      pdf.getPage(pageNumber).then((pdfPage) => {
-        if (cancelled) return;
-        const unscaled = pdfPage.getViewport({ scale: 1 });
-        setPageDims((prev) =>
-          prev && prev.w === unscaled.width && prev.h === unscaled.height
-            ? prev
-            : { w: unscaled.width, h: unscaled.height }
-        );
+      pdf
+        .getPage(pageNumber)
+        .then((pdfPage) => {
+          if (cancelled) return;
+          const unscaled = pdfPage.getViewport({ scale: 1 });
+          setPageDims((prev) =>
+            prev && prev.w === unscaled.width && prev.h === unscaled.height
+              ? prev
+              : { w: unscaled.width, h: unscaled.height }
+          );
 
-        const canvas = canvasRef.current;
-        if (!canvas) return;
+          if (renderTaskRef.current) {
+            renderTaskRef.current.cancel();
+            renderTaskRef.current = null;
+          }
 
-        if (renderTaskRef.current) {
-          renderTaskRef.current.cancel();
-        }
+          const { fitScale } = computeDisplaySize(unscaled.width, unscaled.height, containerWidth, scale);
+          const dpr = window.devicePixelRatio || 1;
+          const viewport = pdfPage.getViewport({ scale: fitScale * dpr });
 
-        const { fitScale } = computeDisplaySize(unscaled.width, unscaled.height, containerWidth, scale);
-        const dpr = window.devicePixelRatio || 1;
-        const viewport = pdfPage.getViewport({ scale: fitScale * dpr });
+          // Render to an offscreen canvas first so resizing/zooming never flashes blank white
+          const offscreen = document.createElement('canvas');
+          offscreen.width = Math.max(1, Math.floor(viewport.width));
+          offscreen.height = Math.max(1, Math.floor(viewport.height));
+          const offCtx = offscreen.getContext('2d');
+          if (!offCtx) return;
 
-        canvas.width = Math.floor(viewport.width);
-        canvas.height = Math.floor(viewport.height);
-        canvas.style.width = `${Math.floor(viewport.width / dpr)}px`;
-        canvas.style.height = `${Math.floor(viewport.height / dpr)}px`;
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        const task = pdfPage.render({ canvasContext: ctx, viewport, canvas });
-        renderTaskRef.current = task;
-        task.promise
-          .then(() => {
-            if (!cancelled) setRendered(true);
-          })
-          .catch((err) => {
-            if (err?.name !== 'RenderingCancelledException') {
-              // ignore interrupted render when scrolling fast
-            }
-          });
-      });
+          const task = pdfPage.render({ canvasContext: offCtx, viewport, canvas: offscreen });
+          renderTaskRef.current = task;
+          task.promise
+            .then(() => {
+              if (cancelled) return;
+              const targetCanvas = canvasRef.current;
+              if (!targetCanvas) return;
+              targetCanvas.width = offscreen.width;
+              targetCanvas.height = offscreen.height;
+              targetCanvas.style.width = `${Math.floor(viewport.width / dpr)}px`;
+              targetCanvas.style.height = `${Math.floor(viewport.height / dpr)}px`;
+              const targetCtx = targetCanvas.getContext('2d');
+              if (targetCtx) {
+                targetCtx.drawImage(offscreen, 0, 0);
+              }
+              setHasBitmap(true);
+            })
+            .catch((err) => {
+              if (err?.name !== 'RenderingCancelledException') {
+                // ignore interrupted renders while scrolling rapidly
+              }
+            });
+        })
+        .catch(() => {
+          // ignore page fetch race on unmount
+        });
 
       return () => {
         cancelled = true;
@@ -108,7 +157,7 @@ const PdfPageSlot: React.FC<PdfPageSlotProps> = React.memo(
 
     return (
       <div
-        ref={(el) => registerSlotRef(pageNumber, el)}
+        ref={slotRefCallback}
         data-page={pageNumber}
         style={{ width: `${display.width}px`, minHeight: `${display.height}px` }}
         className={`relative mx-auto bg-white shadow-md rounded-xs overflow-hidden transition-shadow ${
@@ -117,8 +166,12 @@ const PdfPageSlot: React.FC<PdfPageSlotProps> = React.memo(
       >
         {isNearViewport ? (
           <>
-            <canvas ref={canvasRef} className="block bg-white" />
-            {!rendered && (
+            <canvas
+              ref={canvasRef}
+              style={{ width: `${display.width}px`, height: `${display.height}px` }}
+              className="block bg-white"
+            />
+            {!hasBitmap && (
               <div className="absolute inset-0 flex items-center justify-center bg-neutral-100 text-xs font-mono text-neutral-400">
                 Page {pageNumber}…
               </div>
@@ -155,6 +208,19 @@ export const BookModal: React.FC<BookModalProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const slotRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+
+  // Refs prevent inline parent callbacks from re-triggering heavy PDF load/scroll effects
+  const onChangePageRef = useRef(onChangePage);
+  onChangePageRef.current = onChangePage;
+  const onBookCachedRef = useRef(onBookCached);
+  onBookCachedRef.current = onBookCached;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const latestPropPageRef = useRef(page);
+  latestPropPageRef.current = page;
+
+  const activePageRef = useRef<number>(page);
   const lastSelfReportedPageRef = useRef<number | null>(null);
   const suppressSpyUntilRef = useRef<number>(0);
   const pendingInitialJumpRef = useRef<number | null>(null);
@@ -168,6 +234,7 @@ export const BookModal: React.FC<BookModalProps> = ({
   const [activePage, setActivePage] = useState<number>(page);
   const [pageInput, setPageInput] = useState<string>(String(page));
   const [visibleSet, setVisibleSet] = useState<Set<number>>(() => new Set([page]));
+  const [chaptersMenuOpen, setChaptersMenuOpen] = useState<boolean>(false);
 
   const docMeta = PDF_DOCS[docKey];
 
@@ -180,54 +247,62 @@ export const BookModal: React.FC<BookModalProps> = ({
   }, []);
 
   const scrollToPage = useCallback(
-    (targetPage: number, smooth = true) => {
+    (targetPage: number) => {
       const clamped = Math.max(1, Math.min(numPages || targetPage, targetPage));
       const container = containerRef.current;
       const slotEl = slotRefs.current.get(clamped);
 
-      // Ensure nearby pages mount immediately
       setVisibleSet((prev) => {
         const next = new Set(prev);
-        for (let p = Math.max(1, clamped - 2); p <= Math.min(numPages || clamped + 2, clamped + 2); p++) {
+        for (let p = Math.max(1, clamped - 3); p <= Math.min(numPages || clamped + 3, clamped + 3); p++) {
           next.add(p);
         }
         return next;
       });
 
+      activePageRef.current = clamped;
       setActivePage(clamped);
       setPageInput(String(clamped));
       lastSelfReportedPageRef.current = clamped;
-      onChangePage(clamped);
+      onChangePageRef.current(clamped);
 
       if (container && slotEl) {
-        suppressSpyUntilRef.current = performance.now() + (smooth ? 420 : 120);
+        // Instant jump avoids smooth-scroll animation racing past spy suppression on 816-page PDFs
+        suppressSpyUntilRef.current = performance.now() + 260;
         container.scrollTo({
           top: Math.max(0, slotEl.offsetTop - 16),
-          behavior: smooth ? 'smooth' : 'auto'
+          behavior: 'auto'
         });
       }
     },
-    [numPages, onChangePage]
+    [numPages]
   );
 
-  // Escape key closes modal
+  // Escape key closes modal (or open chapter dropdown first)
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (chaptersMenuOpen) {
+          setChaptersMenuOpen(false);
+        } else {
+          onCloseRef.current();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, chaptersMenuOpen]);
 
-  // Track container width dynamically for responsive page sizing
+  // Track container width dynamically with a deadzone so 1-4px scrollbar shifts never blink pages
   useEffect(() => {
     if (!open) return;
     const el = containerRef.current;
     if (!el) return;
     const updateWidth = () => {
-      if (el.clientWidth > 0) {
-        setContainerWidth(el.clientWidth);
+      const nextWidth = el.clientWidth;
+      if (nextWidth > 0) {
+        setContainerWidth((prev) => (Math.abs(nextWidth - prev) >= 8 ? nextWidth : prev));
       }
     };
     updateWidth();
@@ -236,15 +311,22 @@ export const BookModal: React.FC<BookModalProps> = ({
     return () => ro.disconnect();
   }, [open, loading]);
 
-  // Load & cache PDF when modal opens or docKey switches
+  // Load & cache PDF ONLY when modal opens or docKey changes (never on page/callback updates!)
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setChaptersMenuOpen(false);
+      return;
+    }
+
     let cancelled = false;
+    const initialTarget = latestPropPageRef.current;
     setLoading(true);
     setError(null);
     setNumPages(0);
+    setChaptersMenuOpen(false);
     slotRefs.current.clear();
-    pendingInitialJumpRef.current = page;
+    lastSelfReportedPageRef.current = null;
+    pendingInitialJumpRef.current = initialTarget;
 
     getCachedPdfDocument(docKey)
       .then(async (pdf) => {
@@ -254,14 +336,23 @@ export const BookModal: React.FC<BookModalProps> = ({
         if (cancelled) return;
         const vp = firstPage.getViewport({ scale: 1 });
         setDefaultRatio(vp.height / vp.width || 1.294);
-        const clampedInitial = Math.max(1, Math.min(pdf.numPages, page));
+        const clampedInitial = Math.max(1, Math.min(pdf.numPages, initialTarget));
+        activePageRef.current = clampedInitial;
         setActivePage(clampedInitial);
         setPageInput(String(clampedInitial));
-        setVisibleSet(new Set([Math.max(1, clampedInitial - 1), clampedInitial, Math.min(pdf.numPages, clampedInitial + 1)]));
+        setVisibleSet(
+          new Set([
+            Math.max(1, clampedInitial - 2),
+            Math.max(1, clampedInitial - 1),
+            clampedInitial,
+            Math.min(pdf.numPages, clampedInitial + 1),
+            Math.min(pdf.numPages, clampedInitial + 2)
+          ])
+        );
         setNumPages(pdf.numPages);
         setLoading(false);
         if (docKey === 'book') {
-          onBookCached?.();
+          onBookCachedRef.current?.();
         }
       })
       .catch((err) => {
@@ -274,7 +365,7 @@ export const BookModal: React.FC<BookModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [open, docKey, onBookCached]);
+  }, [open, docKey]);
 
   // Perform initial scroll once slots are mounted
   useEffect(() => {
@@ -283,16 +374,17 @@ export const BookModal: React.FC<BookModalProps> = ({
       const target = pendingInitialJumpRef.current;
       pendingInitialJumpRef.current = null;
       requestAnimationFrame(() => {
-        scrollToPage(target, false);
+        scrollToPage(target);
       });
     }
   }, [open, loading, numPages, scrollToPage]);
 
-  // Jump when external `page` prop changes (e.g. clicking View Page in Book from another section)
+  // Jump ONLY when parent externally changes `page` prop (never from self-reported scroll/button updates)
   useEffect(() => {
     if (!open || loading || numPages === 0) return;
-    if (lastSelfReportedPageRef.current === page) return;
-    scrollToPage(page, false);
+    if (pendingInitialJumpRef.current !== null) return;
+    if (lastSelfReportedPageRef.current === page || activePageRef.current === page) return;
+    scrollToPage(page);
   }, [open, loading, numPages, page, scrollToPage]);
 
   // Lazy mount/unmount pages near viewport via IntersectionObserver
@@ -323,14 +415,14 @@ export const BookModal: React.FC<BookModalProps> = ({
           return changed ? next : prev;
         });
       },
-      { root, rootMargin: '750px 0px', threshold: 0.01 }
+      { root, rootMargin: '1100px 0px', threshold: 0.01 }
     );
 
     slotRefs.current.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [open, loading, numPages, scale, containerWidth]);
+  }, [open, loading, numPages]);
 
-  // Update active page indicator smoothly while user scrolls
+  // Update active page indicator cleanly while user scrolls manually
   useEffect(() => {
     if (!open || loading || numPages === 0) return;
     const root = containerRef.current;
@@ -341,8 +433,9 @@ export const BookModal: React.FC<BookModalProps> = ({
       if (performance.now() < suppressSpyUntilRef.current) return;
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => {
+        if (performance.now() < suppressSpyUntilRef.current) return;
         const focusY = root.scrollTop + root.clientHeight * 0.32;
-        let closestPage = activePage;
+        let closestPage = activePageRef.current;
         let minDist = Infinity;
 
         slotRefs.current.forEach((el, pNum) => {
@@ -354,11 +447,12 @@ export const BookModal: React.FC<BookModalProps> = ({
           }
         });
 
-        if (closestPage !== activePage) {
+        if (closestPage !== activePageRef.current) {
+          activePageRef.current = closestPage;
           setActivePage(closestPage);
           setPageInput(String(closestPage));
           lastSelfReportedPageRef.current = closestPage;
-          onChangePage(closestPage);
+          onChangePageRef.current(closestPage);
         }
       });
     };
@@ -368,7 +462,7 @@ export const BookModal: React.FC<BookModalProps> = ({
       root.removeEventListener('scroll', handleScroll);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [open, loading, numPages, activePage, onChangePage]);
+  }, [open, loading, numPages]);
 
   if (!open) return null;
 
@@ -376,12 +470,17 @@ export const BookModal: React.FC<BookModalProps> = ({
     e.preventDefault();
     const parsed = parseInt(pageInput, 10);
     if (!Number.isNaN(parsed) && numPages > 0) {
-      scrollToPage(Math.max(1, Math.min(numPages, parsed)), true);
+      scrollToPage(Math.max(1, Math.min(numPages, parsed)));
     }
   };
 
   const pdf = pdfDocRef.current;
   const pageNumbers = numPages > 0 ? Array.from({ length: numPages }, (_, i) => i + 1) : [];
+
+  const activeBookChapter =
+    docKey === 'book'
+      ? BOOK_CHAPTERS_INDEX.reduce((acc, ch) => (activePage >= ch.pdfPage ? ch : acc), BOOK_CHAPTERS_INDEX[0])
+      : null;
 
   return (
     <div
@@ -397,10 +496,10 @@ export const BookModal: React.FC<BookModalProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
               <BookOpen className="w-3.5 h-3.5" />
-              <span>{titleHint || docMeta.label}</span>
+              <span className="truncate">{titleHint || docMeta.label}</span>
               {!loading && !error && (
-                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 normal-case font-medium">
-                  · <CheckCircle2 className="w-3 h-3" /> Cached Offline · Scrollable
+                <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 normal-case font-medium whitespace-nowrap">
+                  · <CheckCircle2 className="w-3 h-3" /> Cached Offline
                 </span>
               )}
             </div>
@@ -453,14 +552,17 @@ export const BookModal: React.FC<BookModalProps> = ({
                 {[
                   { label: 'Ch. 1 (p.1)', pdfPage: 22, nextPdfPage: 56 },
                   { label: 'Ch. 2 (p.35)', pdfPage: 56, nextPdfPage: 134 },
-                  { label: 'Ch. 3 (p.113)', pdfPage: 134, nextPdfPage: 999 }
+                  { label: 'Ch. 3 (p.113)', pdfPage: 134, nextPdfPage: 188 }
                 ].map((ch) => {
                   const inRange = activePage >= ch.pdfPage && activePage < ch.nextPdfPage;
                   return (
                     <button
                       key={ch.pdfPage}
                       type="button"
-                      onClick={() => scrollToPage(ch.pdfPage, true)}
+                      onClick={() => {
+                        setChaptersMenuOpen(false);
+                        scrollToPage(ch.pdfPage);
+                      }}
                       className={`px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap border ${
                         inRange
                           ? 'border-neutral-900 dark:border-neutral-300 bg-neutral-100 dark:bg-[#2e2f33] text-neutral-900 dark:text-white'
@@ -471,6 +573,52 @@ export const BookModal: React.FC<BookModalProps> = ({
                     </button>
                   );
                 })}
+
+                {/* Custom Chapter 1-16 Jump Menu */}
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setChaptersMenuOpen((o) => !o)}
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium whitespace-nowrap border ${
+                      activeBookChapter && activeBookChapter.ch >= 4
+                        ? 'border-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300'
+                        : 'border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-[#28292c]'
+                    }`}
+                  >
+                    <span>
+                      {activeBookChapter && activeBookChapter.ch >= 4
+                        ? `Ch. ${activeBookChapter.ch}`
+                        : 'All Ch. (1–16)'}
+                    </span>
+                    <ChevronDown className="w-3 h-3" />
+                  </button>
+
+                  {chaptersMenuOpen && (
+                    <div className="absolute left-0 top-full mt-1.5 z-30 w-64 max-h-72 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-[#202124] shadow-xl p-1.5">
+                      {BOOK_CHAPTERS_INDEX.map((ch) => {
+                        const isCurr = activeBookChapter?.ch === ch.ch;
+                        return (
+                          <button
+                            key={ch.ch}
+                            type="button"
+                            onClick={() => {
+                              setChaptersMenuOpen(false);
+                              scrollToPage(ch.pdfPage);
+                            }}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 ${
+                              isCurr
+                                ? 'bg-neutral-900 dark:bg-neutral-100 text-white dark:text-neutral-950 font-semibold'
+                                : 'text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-[#2d2e33]'
+                            }`}
+                          >
+                            <span className="truncate">{ch.title}</span>
+                            <span className="font-mono text-[10px] opacity-75 shrink-0">p.{ch.bookPage}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </>
             )}
           </div>
@@ -480,7 +628,7 @@ export const BookModal: React.FC<BookModalProps> = ({
             <button
               type="button"
               disabled={activePage <= 1}
-              onClick={() => scrollToPage(Math.max(1, activePage - 1), true)}
+              onClick={() => scrollToPage(Math.max(1, activePage - 1))}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 text-xs font-medium text-neutral-700 dark:text-neutral-200 disabled:opacity-40 whitespace-nowrap"
             >
               <ChevronLeft className="w-3.5 h-3.5" /> Prev
@@ -499,7 +647,7 @@ export const BookModal: React.FC<BookModalProps> = ({
             <button
               type="button"
               disabled={numPages > 0 && activePage >= numPages}
-              onClick={() => scrollToPage(Math.min(numPages || activePage + 1, activePage + 1), true)}
+              onClick={() => scrollToPage(Math.min(numPages || activePage + 1, activePage + 1))}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 text-xs font-medium text-neutral-700 dark:text-neutral-200 disabled:opacity-40 whitespace-nowrap"
             >
               Next <ChevronRight className="w-3.5 h-3.5" />
@@ -531,6 +679,9 @@ export const BookModal: React.FC<BookModalProps> = ({
         {/* Continuous Scrollable Multi-Page PDF Container */}
         <div
           ref={containerRef}
+          onClick={() => {
+            if (chaptersMenuOpen) setChaptersMenuOpen(false);
+          }}
           className="relative flex-1 overflow-y-auto overflow-x-auto bg-neutral-200/80 dark:bg-[#0c0c0d] p-3 sm:p-5"
         >
           {loading ? (
@@ -565,7 +716,7 @@ export const BookModal: React.FC<BookModalProps> = ({
                     scale={scale}
                     defaultRatio={defaultRatio}
                     isActive={activePage === pNum}
-                    isNearViewport={visibleSet.has(pNum) || Math.abs(pNum - activePage) <= 2}
+                    isNearViewport={visibleSet.has(pNum) || Math.abs(pNum - activePage) <= 3}
                     registerSlotRef={registerSlotRef}
                   />
                 ))}

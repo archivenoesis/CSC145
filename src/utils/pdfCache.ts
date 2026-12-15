@@ -7,10 +7,10 @@ export type PdfDocumentKey = 'book' | 'exam2' | 'exam3';
 
 export const PDF_DOCS: Record<PdfDocumentKey, { label: string; path: string; defaultPage: number; note: string }> = {
   book: {
-    label: 'Sebesta 10th Ed. Textbook (Chapters 1–3)',
+    label: 'Sebesta 10th Ed. Textbook (Chapters 1–16)',
     path: './assets/aistudio/Book_10th_Ed_f54a1d29.pdf',
     defaultPage: 22,
-    note: 'Book p. 1 = PDF p. 22 (Ch. 1: PDF 22–55 · Ch. 2: PDF 56–132 · Ch. 3: PDF 134–187)'
+    note: 'Book p. 1 = PDF p. 22 · Full 816-page PDF (Ch. 1: PDF 22–55 · Ch. 2: PDF 56–132 · Ch. 3: PDF 134–187)'
   },
   exam2: {
     label: 'Official Past Exam — Nov 26, 2026',

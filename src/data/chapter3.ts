@@ -90,8 +90,8 @@ count        -> identifier
       chapter: 3,
       number: '3.3',
       title: 'Formal Methods of Describing Syntax: BNF, EBNF, Ambiguity & Precedence',
-      bookPage: 118,
-      pdfPage: 139,
+      bookPage: 117,
+      pdfPage: 138,
       summary:
         'Context-free grammars (CFG = (V, Σ, S, P)), BNF derivations and parse trees, eliminating ambiguity, encoding precedence & associativity, dangling-else resolution, and EBNF shortcuts.',
       blocks: [
@@ -116,7 +116,7 @@ count        -> identifier
             'Enforcing Operator Precedence: Use separate nonterminals at different depths. Putting `+` in `<expr>` and `*` in `<term>` forces `*` to appear LOWER in the parse tree than `+`. Since evaluation proceeds bottom-up, operators lower in the parse tree evaluate FIRST (higher precedence)!',
             'Enforcing Operator Associativity: Left recursion (`<expr> -> <expr> + <term>`) forces the parse tree to grow downward to the LEFT, specifying Left Associativity (`(A + B) + C`). Right recursion (`<factor> -> <exp> ** <factor>`) grows downward to the RIGHT, specifying Right Associativity (`A ** (B ** C)`). Note IEEE floating-point addition is NOT mathematically associative: adding $10^7$ to ten `1.0`s left-to-right rounds away each `1.0`, whereas adding the ten `1.0`s first (right-to-left) preserves `10` so the final sum becomes $10^7 + 10$!',
             'Resolving the Dangling-Else Ambiguity: In `<if_stmt> -> if <logic_expr> then <stmt> | if <logic_expr> then <stmt> else <stmt>`, `if c1 then if c2 then s1 else s2` produces two parse trees. Unambiguous solution: split `<stmt>` into `<matched>` (every `if` has an `else`, plus non-if statements) and `<unmatched>` (at least one `if` lacks an `else`), forbidding an `<unmatched>` inside the `then` branch before `else` so every `else` pairs strictly with the nearest unmatched `if`.',
-            'Extended BNF (EBNF): Adds three pure syntactic conveniences without increasing expressive power over BNF: `[...]` for optional parts (0 or 1 occurrence), `{...}` for repetition (0 or more occurrences, eliminating most recursion), and `(... | ...)` for inline alternation. Crucial caveat: converting `<expr> -> <expr> + <term>` into `<expr> -> <term> {+ <term>}` LOSES the implicit left-associativity cue in the grammar tree itself (ISO/IEC 14977:1996 also uses `=`, `;`, and quoted literals).'
+            'Extended BNF (EBNF): Adds three pure syntactic conveniences without increasing expressive power over BNF: `[...]` for optional parts (0 or 1 occurrence), `{...}` for repetition (0 or more occurrences, eliminating most recursion), and `(... | ...)` for inline alternation. Crucial caveat: converting `<expr> -> <expr> + <term>` into `<expr> -> <term> {+ <term>}` LOSES the implicit left-associativity cue in the grammar tree itself (ISO/IEC 14977:1996 also uses `=`, `;`, and quoted literals). Recent textbook/specification variants of BNF/EBNF also replace `->` with a colon `:` (placing RHS on the next line), list alternatives on separate lines instead of `|`, write subscript `opt` instead of `[...]` (e.g., `FormalParameterList_opt`), and write `one of` before a set of tokens (e.g., `AssignmentOperator -> one of = *= /= %=`).'
           ],
           formulas: [
             {
@@ -201,8 +201,8 @@ count        -> identifier
       chapter: 3,
       number: '3.4',
       title: 'Attribute Grammars (Static Semantics)',
-      bookPage: 133,
-      pdfPage: 154,
+      bookPage: 132,
+      pdfPage: 153,
       summary:
         'Donald Knuth’s Attribute Grammars extend CFGs with synthesized, inherited, and intrinsic attributes plus predicate functions to enforce static semantics like type compatibility and declare-before-use.',
       blocks: [
@@ -317,12 +317,21 @@ count        -> identifier
           heading: '1. Operational Semantics & Abstract Stack Machines (While / L1)',
           kind: 'mechanics',
           paragraphs: [
-            'Operational Semantics defines a statement’s meaning by the changes it makes to the state of a machine (memory, registers, stack) when executed. Using a physical hardware or vendor software pure interpreter makes the semantic definition machine-dependent; instead, formal Operational Semantics defines a small intermediate language and a virtual/abstract machine (as in Natural Semantics vs. Structural Operational/Transition Semantics, or VDL used for PL/I).',
+            'Operational Semantics defines a statement’s meaning by the changes it makes to the state of a machine (memory, registers, stack) when executed. Using a physical hardware or vendor software pure interpreter makes the semantic definition machine-dependent; instead, formal Operational Semantics defines a small intermediate language and a virtual/abstract machine (as in VDL used for PL/I). Sebesta distinguishes two levels: Natural Operational Semantics (focusing on the final result of executing an entire program on a virtual machine) and Structural Operational Semantics (examining the complete step-by-step sequence of state transitions for individual statements, such as translating C’s `for (expr1; expr2; expr3)` into `expr1; loop: if expr2 == 0 goto out; ...; expr3; goto loop; out:`).',
             'CSC145 Abstract Stack Machine (for language L1 / While): Translates arithmetic expressions (`push n`, `push M[x]`, `add`, `sub`, `mul`), boolean checks (`not` pops top stack value, flips truth / computes `1 - v`, pushes result; `jz β` jumps to label `β` if top is 0/false), assignments `x := e` (`C[e]; pop M[x]`), sequential composition (`C[c1; c2] -> C[c1]; C[c2]`), `skip` (empty instruction sequence `⟨⟩`, final state stays `σ`), and `while b do c` (`lab α; B[b]; jz β; C[c]; jmp α; lab β`). Notice `jmp α` sits right after `C[c]` and immediately BEFORE `lab β`!'
           ],
           codeBlock: {
-            caption: 'Operational Translation Rules for CSC145 While Language (L1)',
-            code: `C[ skip ]          -> ⟨⟩                            (state σ unchanged)
+            caption: 'Sebesta C `for` Translation & CSC145 While Language (L1) Stack Machine',
+            code: `/* Sebesta Sec. 3.5.1 Structural Operational Semantics for C for-loop */
+expr1;
+loop: if expr2 == 0 goto out
+      ...loop body...
+      expr3;
+      goto loop
+out:  ...
+
+/* CSC145 Abstract Stack Machine Translation for While (L1) */
+C[ skip ]          -> ⟨⟩                            (state σ unchanged)
 C[ x := e ]        -> E[e]; pop M[x]
 C[ c1; c2 ]        -> C[c1]; C[c2]
 C[ while b do c ]  -> lab α; B[b]; jz β; C[c]; jmp α; lab β

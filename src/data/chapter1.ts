@@ -293,8 +293,8 @@ end repeat`
       chapter: 1,
       number: '1.6',
       title: 'Language Design Trade-Offs',
-      bookPage: 22,
-      pdfPage: 43,
+      bookPage: 23,
+      pdfPage: 44,
       summary:
         'Every language design balances competing goals: safety vs. raw execution speed, conciseness vs. readability, and unrestricted power vs. reliability.',
       blocks: [
@@ -407,8 +407,8 @@ end repeat`
       chapter: 1,
       number: '1.8',
       title: 'Programming Environments',
-      bookPage: 30,
-      pdfPage: 51,
+      bookPage: 31,
+      pdfPage: 52,
       summary:
         'A programming environment bundles tools—editors, compilers, debuggers, version control, and class browsers—around a language.',
       blocks: [

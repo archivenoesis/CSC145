@@ -16,8 +16,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.1–2.2',
       title: 'Zuse’s Plankalkül & Minimal Hardware Pseudocodes',
-      bookPage: 37,
-      pdfPage: 58,
+      bookPage: 38,
+      pdfPage: 59,
       summary:
         'Konrad Zuse’s unpublished Plankalkül (1945) anticipated modern records and assertions, while 1949–1954 pseudocodes like Short Code and Speedcoding bridged raw binary and high-level notation.',
       blocks: [
@@ -69,8 +69,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.3',
       title: 'The IBM 704 and Fortran (1954–2008)',
-      bookPage: 41,
-      pdfPage: 62,
+      bookPage: 42,
+      pdfPage: 63,
       summary:
         'Hardware floating-point and index registers on the IBM 704 ended the interpretive pseudocode era; John Backus’s Fortran I proved compiled code could rival hand-tuned assembly.',
       blocks: [
@@ -185,8 +185,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.7–2.9',
       title: 'BASIC, PL/I, APL & SNOBOL',
-      bookPage: 62,
-      pdfPage: 83,
+      bookPage: 63,
+      pdfPage: 84,
       summary:
         'BASIC brought timesharing computing to non-scientists; IBM’s PL/I tried uniting scientific and business programming in one giant language; APL and SNOBOL championed array math and string pattern matching.',
       blocks: [
@@ -218,8 +218,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.10–2.12',
       title: 'SIMULA 67, ALGOL 68, Pascal & C',
-      bookPage: 74,
-      pdfPage: 95,
+      bookPage: 72,
+      pdfPage: 93,
       summary:
         'SIMULA 67 introduced classes and data abstraction; ALGOL 68 championed extreme orthogonality; Pascal simplified teaching; and Dennis Ritchie’s C forged portable systems programming.',
       blocks: [
@@ -243,8 +243,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.13–2.15',
       title: 'Prolog (Logic), Ada (DoD Safety) & Smalltalk (Pure OOP)',
-      bookPage: 81,
-      pdfPage: 102,
+      bookPage: 79,
+      pdfPage: 100,
       summary:
         'Prolog brought nonprocedural predicate logic; Ada consolidated 450 DoD languages with packages, generics, and tasks; Smalltalk realized pure object-oriented message passing and GUIs.',
       blocks: [
@@ -267,8 +267,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.16–2.17',
       title: 'C++ & Java: Hybrid vs. Safe Object-Oriented Systems',
-      bookPage: 89,
-      pdfPage: 110,
+      bookPage: 88,
+      pdfPage: 109,
       summary:
         'Stroustrup grafted SIMULA classes onto C with zero performance loss to create C++, while James Gosling created Java by stripping C++’s unsafe features in favor of garbage collection and the JVM.',
       blocks: [
@@ -291,8 +291,8 @@ export const CHAPTER_2: TextbookChapter = {
       chapter: 2,
       number: '2.18–2.20',
       title: 'Scripting Languages, C# (.NET) & Markup/Programming Hybrids',
-      bookPage: 97,
-      pdfPage: 118,
+      bookPage: 95,
+      pdfPage: 116,
       summary:
         'Scripting languages (Perl, JavaScript, PHP, Python, Ruby, Lua) prioritized rapid glue and web execution, C# unified .NET OOP components, and XSLT/JSTL embedded logic inside markup.',
       blocks: [
